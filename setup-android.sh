@@ -9,6 +9,18 @@ cp -r node_modules/leaflet/dist/images www/lib/images
 
 npx cap add android
 
+# Permissions supplémentaires pour un suivi fiable en arrière-plan
+python3 - <<'PY'
+p='android/app/src/main/AndroidManifest.xml'
+x=open(p,encoding='utf-8').read()
+perms=['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','ACCESS_BACKGROUND_LOCATION','WAKE_LOCK','POST_NOTIFICATIONS','FOREGROUND_SERVICE','FOREGROUND_SERVICE_LOCATION']
+add=''.join('    <uses-permission android:name="android.permission.%s" />\n'%q for q in perms if 'android.permission.%s"'%q not in x)
+if add and '</manifest>' in x:
+    x=x.replace('</manifest>',add+'</manifest>')
+    open(p,'w',encoding='utf-8').write(x)
+print('manifest ok')
+PY
+
 python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow || pip install --quiet --break-system-packages pillow
 
 python3 - <<'PY'
