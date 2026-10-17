@@ -37,7 +37,7 @@ select,input{background:#0a3277;color:#fff;border:1px solid var(--line);border-r
 </head>
 <body>
 <div id="app">
-  <header><h1>📍 Trace Me</h1><div id="st">Suivi arrêté</div></header>
+  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v2</small></h1><div id="st">Suivi arrêté</div></header>
   <div id="map"></div>
   <div id="panel"></div>
   <nav>
@@ -50,6 +50,7 @@ select,input{background:#0a3277;color:#fff;border:1px solid var(--line);border-r
 <div id="toast"></div>
 <script src="lib/leaflet.js" onerror="document.title='leaflet manquant'"></script>
 <script>
+document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('st');if(e)e.textContent='JS actif'});
 function showErr(m){try{var p=document.getElementById('panel');p.innerHTML='<div class="card" style="border-color:#ff5c5c"><b>Erreur</b><br>'+String(m).replace(/</g,'&lt;')+'</div>'+p.innerHTML}catch(e){}}
 window.addEventListener('error',function(e){showErr((e.message||'erreur')+' (ligne '+e.lineno+')')});
 window.addEventListener('unhandledrejection',function(e){showErr('Promesse : '+((e.reason&&e.reason.message)||e.reason))});
