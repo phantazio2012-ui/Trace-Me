@@ -1,0 +1,16 @@
+{
+  "appId": "com.cyrille.traceme",
+  "appName": "Trace Me",
+  "webDir": "www",
+  "backgroundColor": "#0b3d91",
+  "android": {
+    "backgroundColor": "#0b3d91",
+    "useLegacyBridge": true,
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#0b3d91"
+    }
+  }
+}

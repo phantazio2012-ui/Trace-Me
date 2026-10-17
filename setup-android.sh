@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Génère le projet Android (thème bleu, icône, écran de démarrage) à partir de index.html
+set -euo pipefail
+
+mkdir -p www/lib
+cp index.html www/index.html
+cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css www/lib/
+cp -r node_modules/leaflet/dist/images www/lib/images
+
+npx cap add android
+
+python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow || pip install --quiet --break-system-packages pillow
+
+python3 - <<'PY'
+import glob, os
+from PIL import Image, ImageDraw
+
+RES = 'android/app/src/main/res'
+BLUE = (11, 61, 145, 255); GOLD = (255, 210, 63, 255); WHITE = (255, 255, 255, 255)
+
+def pin(size, scale=1.0):
+    S = size * 4
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    cx, cy = S / 2, S * 0.44; r = S * 0.20 * scale
+    d.polygon([(cx - r * 0.88, cy + r * 0.48), (cx + r * 0.88, cy + r * 0.48), (cx, cy + r * 2.05)], fill=GOLD)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GOLD)
+    d.ellipse([cx - r * 0.42, cy - r * 0.42, cx + r * 0.42, cy + r * 0.42], fill=BLUE)
+    d.arc([S * 0.14, S * 0.60, S * 0.62, S * 0.98], 200, 330, fill=WHITE, width=int(S * 0.025))
+    return im.resize((size, size), Image.LANCZOS)
+
+for f in glob.glob(RES + '/mipmap-*/ic_launcher_foreground.png'):
+    s = Image.open(f).size[0]; pin(s, 0.78).save(f)
+for f in glob.glob(RES + '/mipmap-*/ic_launcher.png') + glob.glob(RES + '/mipmap-*/ic_launcher_round.png'):
+    s = Image.open(f).size[0]
+    base = Image.new('RGBA', (s, s), BLUE); base.alpha_composite(pin(s, 0.9))
+    if 'round' in f:
+        m = Image.new('L', (s, s), 0); ImageDraw.Draw(m).ellipse([0, 0, s - 1, s - 1], fill=255)
+        out = Image.new('RGBA', (s, s), (0, 0, 0, 0)); out.paste(base, (0, 0), m); base = out
+    base.save(f)
+for f in glob.glob(RES + '/drawable*/splash.png'):
+    w, h = Image.open(f).size; im = Image.new('RGBA', (w, h), BLUE); k = min(w, h) // 3
+    im.alpha_composite(pin(k * 2, 0.9).resize((k, k)), ((w - k) // 2, (h - k) // 2)); im.convert('RGB').save(f)
+
+def w(name, txt):
+    open(os.path.join(RES, 'values', name), 'w', encoding='utf-8').write(txt)
+
+w('colors.xml', '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="colorPrimary">#0B3D91</color>\n    <color name="colorPrimaryDark">#082D6B</color>\n    <color name="colorAccent">#FFD23F</color>\n</resources>\n')
+w('ic_launcher_background.xml', '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B3D91</color>\n</resources>\n')
+w('strings.xml', '''<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trace Me</string>
+    <string name="title_activity_main">Trace Me</string>
+    <string name="package_name">com.cyrille.traceme</string>
+    <string name="custom_url_scheme">com.cyrille.traceme</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Suivi des déplacements</string>
+</resources>
+''')
+
+p = RES + '/values/styles.xml'; s = open(p, encoding='utf-8').read()
+s = s.replace('Theme.AppCompat.Light.DarkActionBar', 'Theme.AppCompat.DayNight.DarkActionBar')
+s = s.replace('<item name="android:background">@null</item>', '<item name="android:background">@null</item>\n        <item name="android:statusBarColor">@color/colorPrimaryDark</item>\n        <item name="android:navigationBarColor">@color/colorPrimaryDark</item>\n        <item name="android:windowBackground">@color/colorPrimary</item>')
+s = s.replace('<item name="android:background">@drawable/splash</item>', '<item name="android:background">@drawable/splash</item>\n        <item name="android:statusBarColor">@color/colorPrimaryDark</item>')
+open(p, 'w', encoding='utf-8').write(s)
+print('Ressources bleues appliquées')
+PY
+
+npx cap sync android

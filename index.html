@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d91">
+<title>Trace Me</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{--bg:#0b3d91;--bg2:#0f4bb3;--card:#12408f;--line:#2a5cc0;--txt:#fff;--mut:#b9cdf5;--ok:#2ecc71;--warn:#f5b041;--bad:#ff5c5c;--acc:#ffd23f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
+header h1{font-size:17px;margin:0}
+#st{font-size:12px;color:var(--mut);text-align:right}
+#map{flex:1;min-height:28vh}
+#panel{height:42vh;overflow:auto;padding:12px;background:var(--bg)}
+nav{display:flex;background:var(--bg2)}
+nav button{flex:1;padding:13px 4px;background:none;border:0;color:var(--mut);font-size:13px}
+nav button.on{color:var(--acc);font-weight:700;border-top:2px solid var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.btn{background:var(--acc);color:#0b2a66;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
+.btn.s{background:transparent;color:var(--txt);border:1px solid var(--line)}
+.btn.r{background:var(--bad);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{font-size:22px;font-weight:800}
+.mut{color:var(--mut);font-size:12px}
+select,input{background:#0a3277;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#0b2a66}
+.t-ok{background:var(--ok)}.t-warn{background:var(--warn)}.t-bad{background:var(--bad);color:#fff}.t-na{background:#8fa6d6}
+#toast{position:fixed;left:10px;right:10px;top:10px;z-index:9999;display:none}
+#toast div{background:#fff;color:#0b2a66;border-radius:12px;padding:12px;box-shadow:0 6px 20px #0006;font-size:14px}
+.leaflet-container{background:#0a3277}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>📍 Trace Me</h1><div id="st">Suivi arrêté</div></header>
+  <div id="map"></div>
+  <div id="panel"></div>
+  <nav>
+    <button data-t="live" class="on">Suivi</button>
+    <button data-t="stops">Arrêts</button>
+    <button data-t="stats">Bilan</button>
+    <button data-t="places">Lieux</button>
+  </nav>
+</div>
+<div id="toast"></div>
+<script src="lib/leaflet.js"></script>
+<script>
+/* ===== Paramètres ===== */
+const STOP_MS = 60000;      // arrêt = 1 minute
+const STOP_R = 40;          // rayon (m) pour considérer qu'on est à l'arrêt
+const MIN_STEP = 10;        // distance mini (m) entre 2 points enregistrés
+const MAX_ACC = 60;         // précision GPS max acceptée (m)
+const PLACE_R = 100;        // rayon (m) pour reconnaître un même lieu
+const NEAR_R = 200;         // rayon (m) d'alerte à l'approche d'un lieu connu
+const VTC_R = 400, VTC_H = 2; // zone (m) et durée (h) de validité d'un signalement VTC
+const OPEN_END=8.64e15; // « jusqu'à maintenant » : la fin ne doit pas être figée au lancement
+
+/* ===== Plugins natifs (Capacitor) ===== */
+const Cap = window.Capacitor;
+const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const plug = n => native ? Cap.registerPlugin(n) : null;
+const BG = plug('BackgroundGeolocation'), LN = plug('LocalNotifications'),
+      FS = plug('Filesystem'), SH = plug('Share'), BR = plug('Browser');
+
+/* ===== Stockage ===== */
+const K='mdep_v1';
+let D = load();
+function load(){try{return Object.assign({pts:[],stops:[],places:[],sess:0},JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){return{pts:[],stops:[],places:[],sess:0}}}
+function save(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){toast('Stockage plein : exportez puis videz les données.')}}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ===== Outils ===== */
+function dist(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
+ const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const fmtKm=m=>m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m';
+const fmtDur=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min'};
+const fmtDT=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function toast(msg){const t=document.getElementById('toast');t.innerHTML='<div>'+msg+'</div>';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',7000);
+ if(navigator.vibrate)navigator.vibrate(150)}
+async function notify(title,body){
+ toast('<b>'+esc(title)+'</b><br>'+body);
+ const txt=body.replace(/<[^>]+>/g,' ');
+ try{
+  if(LN)await LN.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body:txt}]});
+  else if(window.Notification&&Notification.permission==='granted')new Notification(title,{body:txt});
+ }catch(e){}
+}
+
+/* ===== Sécurité & VTC ===== */
+const SAF={ok:['Sûre','t-ok'],warn:['Vigilance','t-warn'],bad:['Risquée','t-bad'],na:['Non évaluée','t-na']};
+function safetyTag(p){const s=SAF[p.safety||'na'];return '<span class="tag '+s[1]+'">'+s[0]+'</span>'}
+function nightNote(p){const h=new Date().getHours();const night=h>=20||h<5;
+ if(!night)return'';if(p.safety==='bad')return' ⚠️ De nuit, évitez d\'y rester seul(e).';if(p.safety==='warn')return' 🌙 De nuit, redoublez de prudence.';return''}
+function vtcNear(pos){const lim=Date.now()-VTC_H*3600000;return (D.vtcFree||[]).filter(v=>v.t>lim&&dist(pos,v)<=VTC_R).length}
+
+/* ===== Lieux ===== */
+function findPlace(pos,r=PLACE_R){let b=null,bd=1e9;for(const p of D.places){const d=dist(p,pos);if(d<=r&&d<bd){b=p;bd=d}}return b}
+function visits(p){return D.stops.filter(s=>s.placeId===p.id)}
+async function geocode(lat,lng){try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=fr&lat='+lat+'&lon='+lng);const j=await r.json();
+ const a=j.address||{};return a.amenity||a.shop||a.road||a.suburb||a.neighbourhood||(j.display_name||'').split(',')[0]||null}catch(e){return null}}
+
+/* ===== Suivi ===== */
+let watchId=null,tracking=false,anchor=null,curStop=null,last=null,opening=false,notifiedNear={};
+const setSt=t=>document.getElementById('st').textContent=t;
+
+async function startTrack(){
+ if(tracking)return;
+ D.sess++;last=null;anchor=null;curStop=null;tracking=true;D.wasTracking=true;save();
+ setSt('Démarrage du GPS…');render();
+ try{
+  if(native){
+   try{await LN.requestPermissions()}catch(e){}
+   watchId=await BG.addWatcher({
+     backgroundTitle:'Suivi des déplacements actif',
+     backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
+     requestPermissions:true,stale:false,distanceFilter:MIN_STEP
+   },(loc,err)=>{
+     if(err){ if(err.code==='NOT_AUTHORIZED'){ if(confirm('L\'application a besoin de la localisation. Ouvrir les réglages ?'))BG.openSettings(); stopTrack(); } else setSt('GPS : '+(err.message||err.code)); return }
+     onPos(loc);
+   });
+  }else if(navigator.geolocation){
+   watchId=navigator.geolocation.watchPosition(
+     p=>onPos({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,time:Date.now()}),
+     e=>setSt('GPS : '+e.message),{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  }else{toast('Géolocalisation non disponible.');tracking=false;render();return}
+ }catch(e){toast('Impossible de démarrer le suivi.');tracking=false}
+ render();
+}
+async function stopTrack(manual){
+ if(watchId!=null){try{native?await BG.removeWatcher({id:watchId}):navigator.geolocation.clearWatch(watchId)}catch(e){}}
+ watchId=null;tracking=false;if(manual!==false)D.wasTracking=false;
+ closeStop();anchor=null;setSt('Suivi arrêté');save();render();draw();
+}
+async function onPos(loc){
+ if(!loc||loc.accuracy>MAX_ACC)return;
+ const p={t:loc.time||Date.now(),lat:loc.latitude,lng:loc.longitude,acc:Math.round(loc.accuracy),s:D.sess};
+ setSt('Suivi actif · ±'+p.acc+' m');
+ if(!last||dist(last,p)>=MIN_STEP){D.pts.push({t:p.t,lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6),s:p.s});last=p;save();}
+ if(!anchor){anchor={lat:p.lat,lng:p.lng,t:p.t}}
+ else if(dist(anchor,p)<=STOP_R){ if(curStop)curStop.end=p.t }
+ else{
+  // on repart : si on est resté >= 1 min sans que l'arrêt ait été créé (app en veille), on le crée a posteriori
+  if(!curStop&&p.t-anchor.t>=STOP_MS)await openStop(anchor,p.t,false);
+  closeStop(p.t);anchor={lat:p.lat,lng:p.lng,t:p.t};
+ }
+ checkNear(p);draw(p);
+}
+function tick(){
+ if(!tracking||!anchor)return;
+ if(!curStop&&!opening&&Date.now()-anchor.t>=STOP_MS)openStop(anchor,Date.now(),true);
+ else if(curStop){curStop.end=Date.now();save();if(currentTab==='live')render()}
+}
+setInterval(tick,5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();render();draw()}});
+
+async function openStop(a,endT,live){
+ if(opening)return;opening=true;
+ try{
+  const pl=findPlace(a),known=pl&&visits(pl).length>0;
+  const st={id:uid(),lat:a.lat,lng:a.lng,start:a.t,end:endT,name:null,placeId:null};
+  let place=pl;
+  if(pl){st.placeId=pl.id;st.name=pl.name}
+  else{const n=await geocode(a.lat,a.lng);
+   place={id:uid(),lat:a.lat,lng:a.lng,name:n||('Lieu '+(D.places.length+1)),safety:'na'};
+   D.places.push(place);st.placeId=place.id;st.name=place.name}
+  D.stops.push(st);if(live)curStop=st;save();
+  if(known)notify('Arrêt : '+place.name,'Déjà visité '+(visits(place).length-1)+' fois. Sécurité : '+SAF[place.safety||'na'][0]+'.'+nightNote(place));
+  else toast('Nouvel arrêt enregistré : <b>'+esc(place.name)+'</b>');
+  draw();render();
+ }finally{opening=false}
+}
+function closeStop(t){if(curStop){curStop.end=t||Date.now();curStop=null;save()}}
+function checkNear(p){
+ for(const pl of D.places){ if(!visits(pl).length)continue;
+  if(dist(pl,p)<=NEAR_R&&(!notifiedNear[pl.id]||Date.now()-notifiedNear[pl.id]>3600000)&&!(curStop&&curStop.placeId===pl.id)){
+   notifiedNear[pl.id]=Date.now();
+   const v=vtcNear(pl);
+   notify('Vous approchez de : '+pl.name,'Visité '+visits(pl).length+' fois · Sécurité : '+SAF[pl.safety||'na'][0]+'.'+nightNote(pl)+(v?' 🚖 '+v+' VTC signalé(s) récemment.':''));
+  }}
+}
+
+/* ===== Carte ===== */
+const map=L.map('map',{zoomControl:false}).setView([5.3484,-4.0167],12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let layer=L.layerGroup().addTo(map),me=null,period=periodRange('today');
+function draw(p){
+ layer.clearLayers();
+ const pts=D.pts.filter(x=>x.t>=period.a&&x.t<=period.b),bySess={};
+ pts.forEach(x=>(bySess[x.s]=bySess[x.s]||[]).push([x.lat,x.lng]));
+ Object.values(bySess).forEach(a=>L.polyline(a,{color:'#ffd23f',weight:4,opacity:.9}).addTo(layer));
+ D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).forEach(s=>{
+  const pl=D.places.find(x=>x.id===s.placeId)||{};const col={ok:'#2ecc71',warn:'#f5b041',bad:'#ff5c5c'}[pl.safety]||'#8fa6d6';
+  L.circleMarker([s.lat,s.lng],{radius:8,color:'#fff',weight:2,fillColor:col,fillOpacity:1}).bindPopup('<b>'+esc(s.name||'Arrêt')+'</b><br>'+fmtDT(s.start)+'<br>Durée : '+fmtDur(s.end-s.start)).addTo(layer)});
+ if(p){if(!me)me=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',fillColor:'#2d8cff',fillOpacity:1,weight:3}).addTo(map);me.setLatLng([p.lat,p.lng]);
+  if(!draw.f){map.setView([p.lat,p.lng],16);draw.f=1}else if(tracking)map.panTo([p.lat,p.lng],{animate:true})}
+}
+
+/* ===== Périodes & stats ===== */
+function periodRange(k,a,b){const n=new Date(),s=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),d=86400000;
+ if(k==='today')return{k,a:s,b:OPEN_END};if(k==='yday')return{k,a:s-d,b:s};
+ if(k==='7')return{k,a:s-6*d,b:OPEN_END};if(k==='30')return{k,a:s-29*d,b:OPEN_END};
+ if(k==='all')return{k,a:0,b:OPEN_END};return{k:'custom',a:a,b:b}}
+function stats(){
+ const pts=D.pts.filter(x=>x.t>=period.a&&x.t<=period.b);let m=0,mov=0;
+ for(let i=1;i<pts.length;i++){if(pts[i].s!==pts[i-1].s)continue;const d=dist(pts[i-1],pts[i]),dt=pts[i].t-pts[i-1].t;
+  if(dt>0&&d/(dt/1000)>60)continue; m+=d;if(dt>0&&d/(dt/1000)>0.5)mov+=dt}
+ const st=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b);
+ return{m,mov,stops:st.length,stopT:st.reduce((a,s)=>a+(s.end-s.start),0),uniq:new Set(st.map(s=>s.placeId)).size,pts}
+}
+
+/* ===== Interface ===== */
+let currentTab='live';
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');currentTab=b.dataset.t;render()});
+function periodBar(){const o=[['today',"Aujourd'hui"],['yday','Hier'],['7','7 jours'],['30','30 jours'],['all','Tout']];
+ const f=d=>new Date(Math.min(d,Date.now())).toISOString().slice(0,10);
+ return '<div class="row" style="margin-bottom:10px"><select onchange="setP(this.value)">'+o.map(x=>'<option value="'+x[0]+'"'+(period.k===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="custom"'+(period.k==='custom'?' selected':'')+'>Personnalisée</option></select>'+
+ '<input type="date" id="da" value="'+f(period.a||Date.now())+'" onchange="setC()"><input type="date" id="db" value="'+f(period.b)+'" onchange="setC()"></div>'}
+window.setP=v=>{if(v!=='custom'){period=periodRange(v);draw();render()}};
+window.setC=()=>{const a=new Date(document.getElementById('da').value+'T00:00:00').getTime(),b=new Date(document.getElementById('db').value+'T23:59:59').getTime();if(a&&b){period=periodRange('custom',a,b);draw();render()}};
+function periodStatsToday(){const o=period;period=periodRange('today');const m=stats().m;period=o;return m}
+function render(){
+ const el=document.getElementById('panel');
+ if(currentTab==='live'){
+  const here=last&&findPlace(last,PLACE_R),v=last?vtcNear(last):0;
+  el.innerHTML='<div class="row" style="margin-bottom:10px"><button class="btn'+(tracking?' r':'')+'" onclick="'+(tracking?'stopTrack()':'startTrack()')+'">'+(tracking?'■ Arrêter le suivi':'▶ Démarrer le suivi')+'</button>'+
+  '<button class="btn s" onclick="vtcReport()">🚖 Signaler VTC ici</button></div>'+
+  (curStop?'<div class="card">🅿️ <b>À l\'arrêt</b> depuis '+fmtDur(curStop.end-curStop.start)+'<br><span class="mut">'+esc(curStop.name||'')+'</span></div>':'')+
+  '<div class="card"><div class="mut">Distance aujourd\'hui</div><div class="big">'+fmtKm(periodStatsToday())+'</div></div>'+
+  (last?'<div class="card">🚖 <b>VTC</b> : '+(v?v+' signalement(s) à moins de '+VTC_R+' m (dernières '+VTC_H+' h)':'aucun signalement récent à proximité')+
+  '<div class="row" style="margin-top:8px"><button class="btn s" onclick="openApp(\'yango\')">Yango</button><button class="btn s" onclick="openApp(\'bolt\')">Bolt</button><button class="btn s" onclick="openApp(\'uber\')">Uber</button></div>'+
+  '<div class="mut" style="margin-top:6px">Les apps VTC ne partagent pas leurs chauffeurs : ouvrez-les pour voir la disponibilité en direct.</div></div>':'')+
+  (here?'<div class="card">📌 Lieu connu : <b>'+esc(here.name)+'</b> '+safetyTag(here)+'<br><span class="mut">'+visits(here).length+' visite(s)</span>'+nightNote(here)+'</div>':'')+
+  (native?'<div class="card mut">💡 Pour un suivi fiable écran éteint : Réglages Android → Applications → Trace Me → Batterie → <b>Sans restriction</b>, et Localisation → <b>Toujours autoriser</b>.</div>':'');
+ }
+ if(currentTab==='stops'){
+  const st=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).slice().reverse();
+  el.innerHTML=periodBar()+(st.length?st.map(s=>{const p=D.places.find(x=>x.id===s.placeId)||{};
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(s.name||'Arrêt')+'</b>'+safetyTag(p)+'</div><div class="mut">'+fmtDT(s.start)+' · '+fmtDur(s.end-s.start)+'</div>'+
+   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join(''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
+ }
+ if(currentTab==='stats'){
+  const s=stats();
+  el.innerHTML=periodBar()+'<div class="grid"><div class="card"><div class="mut">Distance parcourue</div><div class="big">'+fmtKm(s.m)+'</div></div>'+
+  '<div class="card"><div class="mut">Temps en mouvement</div><div class="big">'+fmtDur(s.mov)+'</div></div>'+
+  '<div class="card"><div class="mut">Arrêts</div><div class="big">'+s.stops+'</div></div>'+
+  '<div class="card"><div class="mut">Temps à l\'arrêt</div><div class="big">'+fmtDur(s.stopT)+'</div></div>'+
+  '<div class="card"><div class="mut">Lieux différents</div><div class="big">'+s.uniq+'</div></div>'+
+  '<div class="card"><div class="mut">Points GPS</div><div class="big">'+s.pts.length+'</div></div></div>'+
+  '<div class="row"><button class="btn s" onclick="exportJ()">Exporter (JSON)</button><button class="btn s" onclick="resetAll()">Tout effacer</button></div>';
+ }
+ if(currentTab==='places'){
+  el.innerHTML=D.places.length?D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).map(p=>{const vs=visits(p),lastV=vs.length?vs[vs.length-1].start:null;
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name)+'</b>'+safetyTag(p)+'</div>'+
+   '<div class="mut">'+vs.length+' visite(s)'+(lastV?' · dernière : '+fmtDT(lastV):'')+'</div>'+
+   '<div class="row" style="margin-top:6px"><select onchange="setSafe(\''+p.id+'\',this.value)">'+['na','ok','warn','bad'].map(k=>'<option value="'+k+'"'+((p.safety||'na')===k?' selected':'')+'>'+SAF[k][0]+'</option>').join('')+'</select>'+
+   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button></div></div>'}).join(''):'<div class="mut">Aucun lieu pour le moment.</div>';
+ }
+}
+window.goTo=(a,b)=>{map.setView([a,b],17)};
+window.delStop=id=>{if(confirm('Supprimer cet arrêt ?')){D.stops=D.stops.filter(s=>s.id!==id);save();draw();render()}};
+window.setSafe=(id,v)=>{const p=D.places.find(x=>x.id===id);p.safety=v;save();draw();render()};
+window.renamePlace=id=>{const p=D.places.find(x=>x.id===id),n=prompt('Nom du lieu',p.name);if(n){p.name=n;D.stops.forEach(s=>{if(s.placeId===id)s.name=n});save();draw();render()}};
+window.vtcReport=()=>{if(!last){toast('Démarrez le suivi pour localiser le signalement.');return}
+ (D.vtcFree=D.vtcFree||[]).push({lat:last.lat,lng:last.lng,t:Date.now()});save();toast('🚖 Signalement VTC enregistré ici.');render()};
+window.openApp=async k=>{const u={yango:'https://yango.com/fr_ci/',bolt:'https://bolt.eu/fr/',uber:'https://m.uber.com/'}[k];
+ try{BR?await BR.open({url:u}):window.open(u,'_blank')}catch(e){window.open(u,'_blank')}};
+window.exportJ=async()=>{
+ const data=JSON.stringify(D);
+ try{
+  if(native){
+   await FS.writeFile({path:'deplacements.json',data,directory:'CACHE',encoding:'utf8'});
+   const r=await FS.getUri({path:'deplacements.json',directory:'CACHE'});
+   await SH.share({title:'Trace Me',url:r.uri});
+  }else{const b=new Blob([data],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='deplacements.json';a.click()}
+ }catch(e){toast('Export impossible : '+esc(e.message||e))}};
+window.resetAll=()=>{if(confirm('Effacer toutes les données ?')){D={pts:[],stops:[],places:[],sess:0};save();draw();render()}};
+window.startTrack=startTrack;window.stopTrack=stopTrack;
+
+draw();render();
+// reprise automatique si le suivi était actif avant la fermeture de l'app
+if(native&&D.wasTracking)startTrack();
+</script>
+</body>
+</html>
