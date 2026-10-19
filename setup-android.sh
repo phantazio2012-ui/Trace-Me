@@ -6,6 +6,8 @@ mkdir -p www/lib
 cp index.html www/index.html
 cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css www/lib/
 cp -r node_modules/leaflet/dist/images www/lib/images
+cp node_modules/firebase/firebase-app-compat.js node_modules/firebase/firebase-auth-compat.js node_modules/firebase/firebase-database-compat.js www/lib/
+if [ -f firebase-config.js ]; then cp firebase-config.js www/firebase-config.js; else echo "window.FB_CONFIG={};" > www/firebase-config.js; fi
 
 npx cap add android
 

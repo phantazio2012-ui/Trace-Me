@@ -11,6 +11,7 @@
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/share": "^7.0.4",
+    "firebase": "10.14.1",
     "leaflet": "^1.9.4"
   }
 }
