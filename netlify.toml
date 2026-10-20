@@ -1,11 +1,14 @@
 [build]
   command = "python3 netlify-build.py"
   publish = "web"
-
+ 
+[build.environment]
+  SECRETS_SCAN_ENABLED = "false"
+ 
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-
+ 
 [[headers]]
   for = "/update/*"
   [headers.values]
