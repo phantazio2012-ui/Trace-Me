@@ -8,7 +8,7 @@ window.FB_CONFIG = {
   appId: "1:437874589109:web:b71c83d65b058c22e42dfc",
   // Adresse de votre site Netlify (sert aux mises a jour et aux notifications), sans "/" final.
   // Exemple : "https://mon-trace-me.netlify.app"
-  SITE_URL: "SITE_URL: "https://tracemeweb.netlify.app",
+  SITE_URL:"https://tracemeweb.netlify.app",
   // Mettre true une fois google-services.json ajoute et la cle Netlify configuree.
   PUSH: false
 };
