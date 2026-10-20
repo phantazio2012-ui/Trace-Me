@@ -11,6 +11,9 @@
   "plugins": {
     "LocalNotifications": {
       "iconColor": "#0b3d91"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false
     }
   }
 }

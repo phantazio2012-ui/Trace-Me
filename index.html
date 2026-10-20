@@ -43,7 +43,8 @@ textarea{background:#0a3277;color:#fff;border:1px solid var(--line);border-radiu
 #auth{display:none;position:fixed;inset:0;z-index:10000;background:var(--bg);overflow:auto;padding:22px 18px;flex-direction:column;gap:10px}
 #auth input[type=text],#auth input[type=email],#auth input[type=password]{width:100%;font-size:16px;padding:12px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-nav button{font-size:12px!important;padding:13px 2px!important}
+nav button{font-size:11px!important;padding:13px 1px!important}
+#ringov{display:none;position:fixed;inset:0;z-index:20000;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
 #toast{position:fixed;left:10px;right:10px;top:10px;z-index:9999;display:none}
 #toast div{background:#fff;color:#0b2a66;border-radius:12px;padding:12px;box-shadow:0 6px 20px #0006;font-size:14px}
 .leaflet-container{background:#0a3277}
@@ -51,7 +52,7 @@ nav button{font-size:12px!important;padding:13px 2px!important}
 </head>
 <body>
 <div id="app">
-  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v3</small></h1><div id="st">Suivi arrêté</div></header>
+  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v5</small></h1><div id="st">Suivi arrêté</div></header>
   <div id="vbar"></div>
   <div id="alert" onclick="this.className=''"></div>
   <div id="map"></div>
@@ -62,11 +63,13 @@ nav button{font-size:12px!important;padding:13px 2px!important}
     <button data-t="stats">Bilan</button>
     <button data-t="places">Lieux</button>
     <button data-t="team" id="navTeam" style="display:none">Équipe</button>
+    <button data-t="chat" id="navChat" style="display:none">Chat</button>
     <button data-t="acct">Compte</button>
   </nav>
 </div>
 <input type="file" id="rf" accept=".json,application/json" style="display:none">
 <div id="auth"></div>
+<div id="ringov"></div>
 <div id="toast"></div>
 <script src="firebase-config.js" onerror="window.FB_CONFIG={}"></script>
 <script src="lib/firebase-app-compat.js" onerror="void 0"></script>
@@ -435,7 +438,7 @@ function fbInit(){
    try{const s=await fbDb.ref('admins/'+u.uid).get();IS_ADMIN=s.val()===true}catch(e){}
    updateNav();
    if(IS_ADMIN)listenTeam();
-   listenMyViews();listenFollowing();listenGrants();listenMyZones();
+   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();
    await pushProfile();cloudTick(true);render();
   });
   setInterval(()=>cloudTick(false),60000);
@@ -445,7 +448,7 @@ function fbInit(){
 function stopListeners(){
  try{teamRef&&teamRef.off();viewsRef&&viewsRef.off();followRef&&followRef.off();grantsRef&&grantsRef.off();zonesRef&&zonesRef.off();
   Object.values(profRefs).forEach(r=>r.off());Object.values(evRefs).forEach(r=>r.off())}catch(e){}
- teamRef=viewsRef=followRef=grantsRef=zonesRef=null;profRefs={};evRefs={};TEAM={};MYVIEWS=[];FOLLOW={};GRANTS={};MYZONES={};EVLOG=[];zst={};myInvite=null}
+ v5Logout();teamRef=viewsRef=followRef=grantsRef=zonesRef=null;profRefs={};evRefs={};TEAM={};MYVIEWS=[];FOLLOW={};GRANTS={};MYZONES={};EVLOG=[];zst={};myInvite=null}
 function updateNav(){const n=document.getElementById('navTeam');if(n){n.style.display=ME?'':'none';n.textContent=IS_ADMIN?'Équipe':'Suivis'}}
 function listenTeam(){teamRef=fbDb.ref('profiles');teamRef.on('value',s=>{TEAM=s.val()||{};Object.keys(TEAM).forEach(attachEvents);if(currentTab==='team'&&!viewing)render()},e=>toast('Équipe : '+esc(e.message)))}
 function listenFollowing(){followRef=fbDb.ref('following/'+ME.uid);followRef.on('value',s=>{FOLLOW=s.val()||{};
@@ -473,7 +476,7 @@ function listenMyViews(){viewsRef=fbDb.ref('views/'+ME.uid).limitToLast(10);view
 async function pushProfile(){
  if(!ME||!fbDb||viewing)return;
  const share=D.share!==false,st=todayStats();
- try{await fbDb.ref('profiles/'+ME.uid).update({email:ME.email,name:myName(),lastSeen:TS(),tracking:!!(tracking&&!paused),share,stats:{m:st.m,stops:st.stops,t:Date.now()}})}catch(e){}
+ try{await fbDb.ref('profiles/'+ME.uid).update({email:ME.email,name:myName(),lastSeen:TS(),tracking:!!(tracking&&!paused),share,cmdOk:!!D.cmdOk,ver:APP_VERSION,stats:{m:st.m,stops:st.stops,t:Date.now()}})}catch(e){}
 }
 function pushLive(p,force){
  if(!ME||!fbDb||viewing||D.share===false||(!force&&Date.now()-lastLive<15000))return;lastLive=Date.now();
@@ -528,14 +531,14 @@ window.doAuth=async mode=>{
  }catch(e){er.textContent=AERR[e.code]||('Erreur : '+(e.message||e.code))}};
 window.resetPw=async()=>{const em=gv('ae').trim(),er=document.getElementById('aerr');if(!em){er.textContent='Entrez votre e-mail ci-dessus.';return}
  try{await fbAuth.sendPasswordResetEmail(em);er.textContent='E-mail de réinitialisation envoyé.'}catch(e){er.textContent=AERR[e.code]||e.message}};
-window.logout=async()=>{if(viewing)exitView();if(confirm('Se déconnecter ? Vos données restent sur ce téléphone.')){try{await fbAuth.signOut()}catch(e){}}};
+window.logout=async()=>{if(viewing)exitView();if(confirm('Se déconnecter ? Vos données restent sur ce téléphone.')){await dropToken();try{await fbAuth.signOut()}catch(e){}}};
 window.setShare=v=>{D.share=!!v;save();if(ME){fbDb.ref('profiles/'+ME.uid).update({share:D.share});if(D.share)cloudTick(true);else fbDb.ref('profiles/'+ME.uid+'/live').remove().catch(()=>{})}render()};
 window.syncNow=()=>{toast('Synchronisation…');cloudTick(true)};
 
 /* ----- onglet Compte ----- */
 function acctPanel(){
  if(!FB_OK)return '<div class="card"><b>👤 Comptes non configurés</b><div class="mut" style="margin-top:6px;line-height:1.5">L\'application fonctionne en local. Pour activer les comptes et le suivi : renseignez le fichier <b>firebase-config.js</b> sur GitHub.</div></div>';
- if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard();
+ if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard()+autoCard()+updateCard();
  const G=Object.entries(GRANTS),Z=Object.entries(MYZONES);
  return '<div class="card"><div class="row" style="justify-content:space-between"><b>👤 '+esc(myName())+'</b><span class="tag '+(IS_ADMIN?'t-ok':'t-na')+'">'+(IS_ADMIN?'Administrateur':'Utilisateur')+'</span></div><div class="mut">'+esc(ME.email||'')+'</div>'+
   '<div class="mut" style="margin-top:6px;word-break:break-all">Identifiant : '+esc(ME.uid)+'</div></div>'+sosCard()+
@@ -546,7 +549,7 @@ function acctPanel(){
   (myInvite&&myInvite.exp>Date.now()?'<div class="big" style="letter-spacing:3px">'+fmtCode(myInvite.code)+'</div><div class="mut">Valable jusqu\'à '+fmtDT(myInvite.exp)+'</div><div class="row" style="margin-top:8px"><button class="btn" onclick="shareInvite()">Envoyer le code</button><button class="btn s" onclick="cancelInvite()">Annuler</button></div>':'<button class="btn" onclick="makeInvite()">Générer un code</button>')+'</div>'+
   '<div class="card"><b>👥 Personnes qui me suivent</b>'+(G.length?G.map(([u,g])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(g.name||'Suiveur')+'<div class="mut">depuis '+(g.t?fmtDT(g.t):'')+'</div></div><button class="btn s" onclick="revoke(\''+u+'\')">Retirer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Personne pour le moment'+(IS_ADMIN?' (hors administrateur)':'')+'.</div>')+'</div>'+
   '<div class="card"><b>📍 Zones d\'alerte sur mon téléphone</b>'+(Z.length?Z.map(([id,z])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(z.name)+'<div class="mut">'+(z.r||150)+' m · ajoutée par '+esc(z.by||'?')+'</div></div><button class="btn s" onclick="delZone(\''+ME.uid+'\',\''+id+'\')">Supprimer</button></div>').join('')+'<div class="mut" style="margin-top:6px">Vos suiveurs sont informés quand vous entrez dans ces zones ou en sortez.</div>':'<div class="mut" style="margin-top:6px">Aucune zone.</div>')+'</div>'+
-  '<div class="card"><b>🔎 Consultations de mon compte</b>'+(MYVIEWS.length?MYVIEWS.map(v=>'<div class="mut" style="margin-top:6px">'+esc(v.name||'Utilisateur')+' · '+fmtDT(v.t)+'</div>').join(''):'<div class="mut" style="margin-top:6px">Aucune consultation pour le moment.</div>')+'</div>'}
+  '<div class="card"><b>🔎 Consultations de mon compte</b>'+(MYVIEWS.length?MYVIEWS.map(v=>'<div class="mut" style="margin-top:6px">'+esc(v.name||'Utilisateur')+' · '+fmtDT(v.t)+'</div>').join(''):'<div class="mut" style="margin-top:6px">Aucune consultation pour le moment.</div>')+'</div>'+autoCard()+v5Cards()+updateCard()}
 function sosCard(){return '<div class="card"><b>🆘 Alerte SOS</b><div class="mut" style="margin:4px 0 8px">Envoie votre position à vos suiveurs et ouvre le partage (WhatsApp, SMS…) pour prévenir quelqu\'un.</div><button class="btn r" onclick="sendSOS()">🆘 Envoyer un SOS</button></div>'}
 
 /* ----- onglet Équipe (administrateur) ----- */
@@ -562,7 +565,7 @@ function teamPanel(){
    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':'#8fa6d6')+'"></span>'+(live?'En route':(p.lastSeen?ago(p.lastSeen):'jamais vu'))+'</span></div>'+
    '<div class="mut">'+esc(p.email||'')+'</div>'+
    '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
-   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+'</div></div>'}).join('')+codeCard}
+   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+'</div></div>'}).join('')+codeCard}
 function clearTeam(){if(teamLayer){teamLayer.clearLayers()}}
 function drawTeam(){
  if(!map||!IS_ADMIN||viewing)return;
@@ -573,7 +576,7 @@ function drawTeam(){
 
 /* ----- consultation d'un compte (impersonate, lecture seule) ----- */
 function viewCard(){const v=viewLive,Z=Object.entries(VZONES),E=EVLOG.filter(e=>e.uid===viewing.uid).slice(0,4);
- return '<div class="card">👁 Vous consultez le compte de <b>'+esc(viewing.name)+'</b> (lecture seule).<div class="mut" style="margin-top:4px">'+(v?'Position en direct : '+ago(v.t)+' · ±'+(v.acc||0)+' m':'Position en direct indisponible.')+'</div>'+(v?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="goTo('+v.lat+','+v.lng+')">📍 Voir sur la carte</button></div>':'')+'</div>'+
+ return '<div class="card">👁 Vous consultez le compte de <b>'+esc(viewing.name)+'</b> (lecture seule).<div class="mut" style="margin-top:4px">'+(v?'Position en direct : '+ago(v.t)+' · ±'+(v.acc||0)+' m':'Position en direct indisponible.')+'</div>'+(v?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="goTo('+v.lat+','+v.lng+')">📍 Voir sur la carte</button></div>':'')+'<div class="row" style="margin-top:8px">'+cmdButtons(viewing.uid)+'</div></div>'+
  '<div class="card"><b>📍 Zones d\'alerte</b>'+(Z.length?Z.map(([id,z])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><div>'+esc(z.name)+'<div class="mut">'+(z.r||150)+' m</div></div><button class="btn s" onclick="delZone(\''+viewing.uid+'\',\''+id+'\')">Supprimer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Aucune zone.</div>')+
  '<div class="row" style="margin-top:8px"><button class="btn s" onclick="addZone()">➕ Ajouter (au centre de la carte)</button></div><div class="mut" style="margin-top:4px">Déplacez la carte sur le lieu voulu, puis appuyez. La personne en est informée et reçoit la liste dans son onglet Compte.</div></div>'+
  (E.length?'<div class="card"><b>🔔 Alertes récentes</b>'+E.map(e=>'<div class="mut" style="margin-top:6px">'+esc(evText(e))+' · '+ago(e.t)+'</div>').join('')+'</div>':'')}
@@ -610,7 +613,7 @@ function checkZones(p){
  if(!ME||!fbDb||viewing||D.share===false)return;
  for(const id of Object.keys(MYZONES)){const z=MYZONES[id],r=z.r||150,was=zst[id],d=dist(z,p),inside=was?d<=r*1.3:d<=r;zst[id]=inside;
   if(was===undefined||was===inside)continue;
-  fbDb.ref('events/'+ME.uid).push({type:inside?'enter':'exit',zone:z.name||'Zone',zid:id,lat:p.lat,lng:p.lng,t:Date.now()}).catch(()=>{});
+  fbDb.ref('events/'+ME.uid).push({type:inside?'enter':'exit',zone:z.name||'Zone',zid:id,lat:p.lat,lng:p.lng,t:Date.now()}).catch(()=>{});pushNotify({type:'zone',zone:z.name||'Zone',enter:inside});
   toast('📍 '+(inside?'Arrivée':'Départ')+' : '+esc(z.name||'Zone')+' (signalé à vos suiveurs)')}}
 window.checkZones=checkZones;
 
@@ -644,7 +647,7 @@ window.sendSOS=async()=>{
  let p=last;
  if(!p&&navigator.geolocation){try{p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude,acc:x.coords.accuracy}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){}}
  if(!p){toast('Position introuvable. Activez le GPS et réessayez.');return}
- if(ME&&fbDb){try{await fbDb.ref('events/'+ME.uid).push({type:'sos',lat:p.lat,lng:p.lng,t:Date.now()});pushLive(p,true);toast('🆘 Alerte envoyée à vos suiveurs.')}catch(e){toast('Envoi impossible : '+esc(e.message||e))}}
+ if(ME&&fbDb){try{await fbDb.ref('events/'+ME.uid).push({type:'sos',lat:p.lat,lng:p.lng,t:Date.now()});pushLive(p,true);pushNotify({type:'sos',lat:p.lat,lng:p.lng});toast('🆘 Alerte envoyée à vos suiveurs.')}catch(e){toast('Envoi impossible : '+esc(e.message||e))}}
  const text='🆘 SOS — j\'ai besoin d\'aide. Ma position : https://maps.google.com/?q='+p.lat+','+p.lng;
  try{if(SH)await SH.share({title:'SOS',text});else if(navigator.share)await navigator.share({title:'SOS',text})}catch(e){}};
 
@@ -668,11 +671,190 @@ window.exportFile=async kind=>{
   if(native){await FS.writeFile({path:fn,data,directory:'CACHE',encoding:'utf8'});const r=await FS.getUri({path:fn,directory:'CACHE'});await SH.share({title:'Trace Me',url:r.uri})}
   else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
  }catch(e){toast('Export impossible : '+esc(e.message||e))}};
+/* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
+const APP_VERSION='5.0.0';
+const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
+const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
+const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
+const AUTO_START_M=150,AUTO_STOP_MS=10*60000;
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const vNum=v=>String(v||'0').split('.').map(x=>+x||0);
+function vNewer(a,b){const x=vNum(a),y=vNum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+if(UP){try{UP.notifyAppReady()}catch(e){}}
+
+/* ----- 1. mise à jour sans réinstaller ----- */
+let UPD=null,updBusy=false;
+async function checkUpdate(manual){
+ if(!native){if(manual)toast('La version web est toujours à jour.');return}
+ if(!SITE){if(manual)toast('Adresse du site non configurée (SITE_URL).');return}
+ try{
+  const r=await fetch(SITE+'/update/version.json?t='+Date.now(),{cache:'no-store'}),j=await r.json();
+  if(j&&j.version&&j.url&&vNewer(j.version,APP_VERSION)){UPD=j;toast('🆕 Mise à jour '+esc(j.version)+' disponible : onglet Compte.');if(currentTab==='acct')render()}
+  else{UPD=null;if(manual)toast('✅ Vous avez la dernière version ('+APP_VERSION+').');if(currentTab==='acct')render()}
+ }catch(e){if(manual)toast('Vérification impossible : '+esc(e.message||e))}}
+window.checkUpdate=checkUpdate;
+window.installUpdate=async()=>{
+ if(!UPD||!UP||updBusy)return;
+ if(tracking&&!confirm('Le suivi va redémarrer quelques secondes. Continuer ?'))return;
+ updBusy=true;toast('Téléchargement de la mise à jour…');
+ try{const b=await UP.download({url:UPD.url,version:UPD.version});toast('Installation…');await UP.set({id:b.id})}
+ catch(e){updBusy=false;toast('Mise à jour impossible : '+esc(e.message||e))}};
+function updateCard(){
+ return '<div class="card"><b>🔄 Mise à jour</b><div class="mut" style="margin:4px 0 8px">Version installée : <b>'+APP_VERSION+'</b></div>'+
+ (UPD?'<div style="margin-bottom:8px">🆕 Version <b>'+esc(UPD.version)+'</b> disponible'+(UPD.note?'<div class="mut">'+esc(UPD.note)+'</div>':'')+'</div><button class="btn" onclick="installUpdate()">Installer maintenant</button>':'<button class="btn s" onclick="checkUpdate(true)">Rechercher une mise à jour</button>')+'</div>'}
+if(native){setTimeout(()=>checkUpdate(false),5000);setInterval(()=>checkUpdate(false),6*3600000)}
+
+/* ----- 2a. démarrage automatique quand je bouge (veille visible, avec mon accord) ----- */
+let sbId=null,sbAnchor=null,autoRun=false,sbOff=false,autoStopping=false;
+async function enterStandby(){
+ if(!native||!BG||!D.auto||tracking||sbId!=null||sbOff||viewing)return;
+ try{
+  sbAnchor=null;
+  sbId=await BG.addWatcher({backgroundTitle:'Trace Me en veille',backgroundMessage:'Le suivi démarre tout seul quand vous bougez',requestPermissions:true,stale:false,distanceFilter:50},(loc,err)=>{
+   if(err){if(err.code==='NOT_AUTHORIZED')leaveStandby();return}
+   if(!loc)return;const p={lat:loc.latitude,lng:loc.longitude};
+   if(!sbAnchor){sbAnchor=p;return}
+   if(dist(sbAnchor,p)>=AUTO_START_M)autoStart()});
+  setSt('Veille automatique');
+ }catch(e){sbId=null}}
+async function leaveStandby(){if(sbId!=null){const i=sbId;sbId=null;try{await BG.removeWatcher({id:i})}catch(e){}}}
+async function autoStart(){await leaveStandby();notify('Trace Me','Mouvement détecté : suivi démarré.');await startTrack();autoRun=true}
+setInterval(()=>{
+ if(tracking&&autoRun&&!paused&&anchor&&Date.now()-anchor.t>=AUTO_STOP_MS){autoRun=false;autoStopping=true;stopTrack().then(()=>{autoStopping=false;setSt('Veille automatique');enterStandby()})}
+},30000);
+{const f1=window.stopTrack,f2=window.startTrack;
+ window.stopTrack=function(){const was=tracking;const r=f1.apply(this,arguments);if(was&&D.auto&&!viewing&&!autoStopping){sbOff=true;autoRun=false;toast('Veille automatique suspendue jusqu\'au prochain démarrage de l\'appli.')}return r};
+ window.startTrack=function(){if(viewing){toast('Lecture seule : action impossible.');return}leaveStandby();autoRun=false;sbOff=false;return f2.apply(this,arguments)}}
+window.setAuto=v=>{D.auto=!!v;sbOff=false;save();if(v){if(!native)toast('Disponible dans l\'application Android.');else enterStandby()}else{leaveStandby();autoRun=false}render()};
+function autoCard(){
+ return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.auto?'checked':'')+' onchange="setAuto(this.checked)" style="margin-top:3px"><span><b>🤖 Démarrage automatique</b><br><span class="mut">Trace Me reste en veille (une notification permanente le montre) et lance le suivi dès que vous vous déplacez d\'environ '+AUTO_START_M+' m. Il se remet en veille après 10 min sans bouger. Si vous arrêtez le suivi vous-même, la veille est suspendue jusqu\'au prochain démarrage de l\'appli.</span></span></label></div>'}
+
+/* ----- 2b. commandes à distance (uniquement si la personne les autorise) ----- */
+let cmdRef=null,ringTimer=null,actx=null,aiv=null;
+window.setCmdOk=v=>{D.cmdOk=!!v;save();if(ME&&fbDb)fbDb.ref('profiles/'+ME.uid).update({cmdOk:D.cmdOk}).catch(()=>{});render()};
+function cmdCard(){
+ return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.cmdOk?'checked':'')+' onchange="setCmdOk(this.checked)" style="margin-top:3px"><span><b>🔔 Commandes à distance</b><br><span class="mut">J\'autorise l\'administrateur et les personnes que j\'ai autorisées à <b>faire sonner mon téléphone</b> (pour le retrouver) et à me <b>demander de démarrer le suivi</b> (je dois confirmer). La sonnerie s\'affiche à l\'écran avec un bouton pour l\'arrêter. Décochez pour tout couper.</span></span></label></div>'}
+function webRing(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const beep=()=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.5;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.4)};beep();aiv=setInterval(beep,800)}catch(e){}if(navigator.vibrate)navigator.vibrate([600,300,600,300,600])}
+async function doRing(by){
+ const o=document.getElementById('ringov');o.style.display='flex';
+ o.innerHTML='<div style="font-size:64px">🔔</div><div class="big" style="text-align:center">Trace Me fait sonner ce téléphone</div><div class="mut" style="text-align:center">Demandé par '+esc(by||'un responsable')+'</div><button class="btn" style="font-size:20px;padding:16px 28px" onclick="stopRing()">Arrêter la sonnerie</button>';
+ try{if(RING)await RING.ring({seconds:60});else webRing()}catch(e){webRing()}
+ clearTimeout(ringTimer);ringTimer=setTimeout(stopRing,65000)}
+window.stopRing=async()=>{try{if(RING)await RING.stop()}catch(e){}clearInterval(aiv);aiv=null;clearTimeout(ringTimer);document.getElementById('ringov').style.display='none'};
+function listenCmds(){
+ cmdRef=fbDb.ref('commands/'+ME.uid).limitToLast(5);
+ cmdRef.on('child_added',s=>{const c=s.val();if(!c||c.done)return;
+  fbDb.ref('commands/'+ME.uid+'/'+s.key+'/done').set(true).catch(()=>{});
+  const age=Date.now()-(c.t||0);
+  if(!D.cmdOk||age>(c.type==='ring'?3*60000:30*60000))return;
+  if(c.type==='ring')doRing(c.name);
+  else if(c.type==='start'){if(tracking)toast('ℹ️ '+esc(c.name||'Un responsable')+' a demandé le suivi : il est déjà actif.');else if(confirm((c.name||'Un responsable')+' vous demande de démarrer le suivi.\nDémarrer maintenant ?'))window.startTrack()}
+ },()=>{})}
+window.sendCmd=async(uid,type)=>{
+ const p=TEAM[uid]||{};
+ if(!p.cmdOk){toast('Cette personne n\'a pas autorisé les commandes à distance.');return}
+ try{await fbDb.ref('commands/'+uid).push({type,by:ME.uid,name:myName(),t:TS()});
+  pushNotify({type,to:uid});
+  toast(type==='ring'?'🔔 Sonnerie envoyée.':'▶ Demande envoyée : la personne doit confirmer sur son téléphone.')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+function cmdButtons(uid){const p=TEAM[uid]||{};
+ return '<button class="btn s" onclick="openChatWith(\''+uid+'\')">💬 Message</button>'+(p.cmdOk?'<button class="btn s" onclick="sendCmd(\''+uid+'\',\'ring\')">🔔 Faire sonner</button><button class="btn s" onclick="sendCmd(\''+uid+'\',\'start\')">▶ Demander le suivi</button>':'')}
+
+/* ----- 3. messages (texte + position) ----- */
+const cid=(a,b)=>[a,b].sort().join('_');
+let INBOX={},STAFF={},openChat=null,chatRef=null,CHATMSGS=[],inboxRef=null,staffRef=null,CONTACTS=[],READ={},seenInbox=+lsGet('tm_inseen',Date.now());
+try{READ=JSON.parse(lsGet('tm_read','{}'))||{}}catch(e){READ={}}
+const unreadN=()=>Object.entries(INBOX).filter(([u,e])=>e&&e.t>(READ[u]||0)).length;
+function updBadge(){const n=document.getElementById('navChat');if(!n)return;n.style.display=ME?'':'none';const k=unreadN();n.textContent=k?'Chat ●'+k:'Chat'}
+function markRead(u){const e=INBOX[u];let t=(e&&e.t)||0;CHATMSGS.forEach(m=>{if(m.from===u&&(m.t||0)>t)t=m.t});if(t>(READ[u]||0)){READ[u]=t;lsSet('tm_read',JSON.stringify(READ));updBadge()}}
+function chatName(u){return (TEAM[u]&&(TEAM[u].name||TEAM[u].email))||(FOLLOW[u]&&FOLLOW[u].name)||(STAFF[u]&&STAFF[u].name)||(GRANTS[u]&&GRANTS[u].name)||(INBOX[u]&&INBOX[u].name)||'Contact'}
+function listenChat(){
+ inboxRef=fbDb.ref('inbox/'+ME.uid);
+ inboxRef.on('value',s=>{INBOX=s.val()||{};let mx=seenInbox;
+  Object.entries(INBOX).forEach(([u,e])=>{if(!e)return;
+   if(e.t>seenInbox){const seeing=openChat&&openChat.uid===u&&currentTab==='chat'&&document.visibilityState==='visible';
+    if(!seeing&&(!PUSH_ON||document.visibilityState==='visible'))notify('💬 '+(e.name||'Message'),esc(e.pos?'📍 Position partagée':(e.text||'')));
+    if(e.t>mx)mx=e.t}});
+  if(mx>seenInbox){seenInbox=mx;lsSet('tm_inseen',String(mx))}
+  if(openChat&&currentTab==='chat')markRead(openChat.uid);
+  updBadge();if(currentTab==='chat'&&!openChat)render()},()=>{});
+ staffRef=fbDb.ref('staff');staffRef.on('value',s=>{STAFF=s.val()||{};if(currentTab==='chat'&&!openChat)render()},()=>{})}
+function stopChat(){try{inboxRef&&inboxRef.off();staffRef&&staffRef.off();chatRef&&chatRef.off()}catch(e){}inboxRef=staffRef=chatRef=null;INBOX={};STAFF={};openChat=null;CHATMSGS=[]}
+window.openChatWith=uid=>{if(!ME||!fbDb)return;if(chatRef){chatRef.off();chatRef=null}
+ openChat={uid,name:chatName(uid)};CHATMSGS=[];
+ chatRef=fbDb.ref('chats/'+cid(ME.uid,uid)).limitToLast(60);
+ chatRef.on('child_added',s=>{const m=s.val();if(!m)return;m.id=s.key;if(CHATMSGS.some(x=>x.id===m.id))return;CHATMSGS.push(m);markRead(uid);paintChat()},e=>toast('Messages : '+esc(e.message)));
+ currentTab='chat';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='chat'));
+ if(viewing)exitView();render();markRead(uid)};
+window.closeChat=()=>{if(chatRef){chatRef.off();chatRef=null}openChat=null;CHATMSGS=[];render()};
+window.openChatIdx=i=>{const c=CONTACTS[i];if(c)openChatWith(c.uid)};
+function msgsHtml(){
+ if(!CHATMSGS.length)return '<div class="mut" style="text-align:center;margin-top:20px">Aucun message. Écrivez le premier.</div>';
+ return CHATMSGS.map(m=>{const me=m.from===ME.uid;
+  return '<div style="display:flex;justify-content:'+(me?'flex-end':'flex-start')+';margin:4px 0"><div style="max-width:82%;padding:7px 10px;border-radius:12px;background:'+(me?'#ffd23f':'#12408f')+';color:'+(me?'#0b2a66':'#fff')+';border:1px solid var(--line);word-break:break-word">'+esc(m.text||'')+
+  (m.lat?'<div style="margin-top:4px"><button class="btn s" style="padding:4px 8px;font-size:12px;'+(me?'color:#0b2a66;border-color:#0b2a66':'')+'" onclick="goTo('+(+m.lat)+','+(+m.lng)+')">📍 Voir sur la carte</button></div>':'')+
+  '<div style="font-size:10px;opacity:.7;text-align:right;margin-top:2px">'+fmtDT(m.t||Date.now())+'</div></div></div>'}).join('')}
+function paintChat(){if(currentTab!=='chat'||!openChat)return;const b=document.getElementById('chmsgs');if(!b){render();return}b.innerHTML=msgsHtml();b.scrollTop=b.scrollHeight}
+function chatPanel(){
+ if(!ME)return '<div class="card">Connectez-vous pour utiliser les messages.</div>';
+ if(openChat)return '<div class="row" style="justify-content:space-between;margin-bottom:6px"><button class="btn s" onclick="closeChat()">← Retour</button><b>'+esc(openChat.name)+'</b><span></span></div>'+
+  '<div id="chmsgs" style="height:calc(42vh - 140px);min-height:120px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:10px;background:#0a3277">'+msgsHtml()+'</div>'+
+  '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="chin" type="text" maxlength="500" placeholder="Votre message…" style="flex:1;min-width:0;font-size:16px" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" onclick="sendMsg()">Envoyer</button></div>'+
+  '<div class="row" style="margin-top:6px"><button class="btn s" onclick="sendPos()">📍 Envoyer ma position</button></div>';
+ const map_={};const add=(u,n)=>{if(u&&u!==ME.uid&&!map_[u])map_[u]={uid:u,name:n||'Contact'}};
+ Object.entries(STAFF).forEach(([u,s])=>add(u,s.name));Object.entries(FOLLOW).forEach(([u,f])=>add(u,f.name));Object.entries(GRANTS).forEach(([u,g])=>add(u,g.name));Object.entries(INBOX).forEach(([u,e])=>add(u,e&&e.name));
+ if(IS_ADMIN)Object.entries(TEAM).forEach(([u,p])=>add(u,p.name||p.email));
+ CONTACTS=Object.values(map_).sort((a,b)=>((INBOX[b.uid]&&INBOX[b.uid].t)||0)-((INBOX[a.uid]&&INBOX[a.uid].t)||0)||a.name.localeCompare(b.name));
+ if(!CONTACTS.length)return '<div class="card"><b>💬 Messages</b><div class="mut" style="margin-top:6px">Aucun contact pour le moment. Les messages sont possibles avec l\'administrateur et avec les personnes liées par un code d\'invitation.</div></div>';
+ return CONTACTS.map((c,i)=>{const e=INBOX[c.uid],un=e&&e.t>(READ[c.uid]||0);
+  return '<div class="card" onclick="openChatIdx('+i+')" style="cursor:pointer"><div class="row" style="justify-content:space-between"><b>'+esc(c.name)+'</b>'+(un?'<span class="tag t-ok">Nouveau</span>':'')+'</div><div class="mut">'+(e?esc(e.pos?'📍 Position partagée':(e.text||''))+' · '+ago(e.t):'Aucun message reçu')+'</div></div>'}).join('')}
+async function postMsg(m){
+ if(!ME||!openChat)return;const t=Date.now(),to=openChat.uid;m.from=ME.uid;m.name=myName();m.t=t;
+ try{
+  await fbDb.ref('chats/'+cid(ME.uid,to)).push(m);
+  await fbDb.ref('inbox/'+to+'/'+ME.uid).set({name:myName(),text:String(m.text).slice(0,120),t,pos:!!m.lat});
+  pushNotify({type:'chat',to,text:String(m.text).slice(0,120),pos:!!m.lat});
+ }catch(e){toast('Envoi impossible : '+esc(e.message||e))}}
+window.sendMsg=async()=>{const i=document.getElementById('chin'),text=((i&&i.value)||'').trim();if(!text)return;i.value='';await postMsg({text:text.slice(0,500)})};
+window.sendPos=async()=>{
+ let p=last;
+ if(!p&&navigator.geolocation){try{p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){}}
+ if(!p){toast('Position introuvable. Activez le GPS et réessayez.');return}
+ await postMsg({text:'📍 Ma position',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)})};
+{const _r5=render;
+ render=function(){
+  if(currentTab==='chat'){_r5();const el=document.getElementById('panel');
+   if(openChat&&document.getElementById('chin')&&document.getElementById('chmsgs')){return}
+   el.innerHTML=chatPanel();const b=document.getElementById('chmsgs');if(b)b.scrollTop=b.scrollHeight;clearTeam();return}
+  _r5()}}
+
+/* ----- 4. notifications push gratuites (FCM + fonction Netlify) ----- */
+let pnBound=false,myToken=null;
+async function pushNotify(payload){
+ if(!FBC.PUSH||!SITE||!ME)return;
+ try{const t=await ME.getIdToken();await fetch(SITE+'/.netlify/functions/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(payload)})}catch(e){}}
+async function setupPush(){
+ if(!PUSH_ON||!PN||!ME)return;
+ try{
+  const pr=await PN.requestPermissions();if(pr.receive!=='granted')return;
+  if(!pnBound){pnBound=true;
+   PN.addListener('registration',t=>{myToken=t.value;if(ME&&fbDb)fbDb.ref('tokens/'+ME.uid+'/'+t.value).set(Date.now()).catch(()=>{})});
+   PN.addListener('registrationError',()=>{})}
+  await PN.register();
+ }catch(e){}}
+async function dropToken(){try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
+
+/* ----- liaison avec la connexion ----- */
+function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
+function v5Logout(){try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
+function v5Cards(){return cmdCard()}
+
 fbInit();
 
 draw();render();
 // reprise automatique si le suivi était actif avant la fermeture de l'app
-if(native&&D.wasTracking)startTrack();
+if(native&&D.wasTracking)startTrack();else if(native&&D.auto)enterStandby();
 </script>
 </body>
 </html>
