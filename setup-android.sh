@@ -81,7 +81,239 @@ PY
 # ===== v5 : code natif (sonnerie), notifications push, signature, numero de version =====
 JAVA_DIR=android/app/src/main/java/com/cyrille/traceme
 mkdir -p "$JAVA_DIR"
-cp native/*.java "$JAVA_DIR/"
+cat > "$JAVA_DIR/RingHelper.java" <<'JAVAEOF'
+package com.cyrille.traceme;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+
+/** Fait sonner le telephone (sonnerie d'alarme, volume maximum) pour le retrouver. */
+public class RingHelper {
+    private static MediaPlayer player = null;
+    private static int savedVolume = -1;
+    private static Runnable stopper = null;
+    private static final Handler handler = new Handler(Looper.getMainLooper());
+
+    public static synchronized void ring(Context ctx, int seconds) {
+        stop(ctx);
+        final Context app = ctx.getApplicationContext();
+        try {
+            AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            try {
+                savedVolume = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+            } catch (Exception e) {
+                savedVolume = -1;
+            }
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (uri == null) {
+                uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            }
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            mp.setDataSource(app, uri);
+            mp.setLooping(true);
+            mp.prepare();
+            mp.start();
+            player = mp;
+        } catch (Exception e) {
+            player = null;
+        }
+        try {
+            Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                long[] pattern = new long[] {0, 800, 400};
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(VibrationEffect.createWaveform(pattern, 0));
+                } else {
+                    v.vibrate(pattern, 0);
+                }
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+        final int secs = seconds > 0 ? seconds : 30;
+        stopper = new Runnable() {
+            @Override
+            public void run() {
+                stop(app);
+            }
+        };
+        handler.postDelayed(stopper, secs * 1000L);
+    }
+
+    public static synchronized void stop(Context ctx) {
+        try {
+            if (stopper != null) {
+                handler.removeCallbacks(stopper);
+                stopper = null;
+            }
+            if (player != null) {
+                try {
+                    player.stop();
+                } catch (Exception e) {
+                    // ignore
+                }
+                player.release();
+                player = null;
+            }
+            Context app = ctx.getApplicationContext();
+            Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                v.cancel();
+            }
+            if (savedVolume >= 0) {
+                AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+                am.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0);
+                savedVolume = -1;
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+}
+JAVAEOF
+cat > "$JAVA_DIR/RingPlugin.java" <<'JAVAEOF'
+package com.cyrille.traceme;
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Ring")
+public class RingPlugin extends Plugin {
+
+    @PluginMethod
+    public void ring(PluginCall call) {
+        Integer s = call.getInt("seconds", 30);
+        RingHelper.ring(getContext(), s == null ? 30 : s.intValue());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        RingHelper.stop(getContext());
+        call.resolve();
+    }
+}
+JAVAEOF
+cat > "$JAVA_DIR/MainActivity.java" <<'JAVAEOF'
+package com.cyrille.traceme;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    /** vrai quand l'appli est affichee (evite les notifications en double) */
+    public static volatile boolean visible = false;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(RingPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        visible = false;
+    }
+}
+JAVAEOF
+cat > "$JAVA_DIR/TraceMessagingService.java" <<'JAVAEOF'
+package com.cyrille.traceme;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import java.util.Map;
+
+/** Recoit les notifications push (messages, SOS, zones, sonnerie, demande de suivi). */
+public class TraceMessagingService extends FirebaseMessagingService {
+    private static final String CHANNEL = "tm_push";
+
+    @Override
+    public void onMessageReceived(RemoteMessage message) {
+        Map<String, String> d = message.getData();
+        if (d == null) {
+            return;
+        }
+        String type = d.get("type");
+        String title = d.get("title");
+        String body = d.get("body");
+        if (title == null) {
+            title = "Trace Me";
+        }
+        if (body == null) {
+            body = "";
+        }
+        if ("ring".equals(type)) {
+            RingHelper.ring(this, 30);
+        }
+        if (MainActivity.visible && !"ring".equals(type)) {
+            return; // l'appli est ouverte : elle affiche deja l'alerte
+        }
+        show(type, title, body);
+    }
+
+    private void show(String type, String title, String body) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Alertes et messages", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        PendingIntent pi = null;
+        if (open != null) {
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) {
+                flags = flags | PendingIntent.FLAG_IMMUTABLE;
+            }
+            pi = PendingIntent.getActivity(this, 0, open, flags);
+        }
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(getApplicationInfo().icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH);
+        if (pi != null) {
+            b.setContentIntent(pi);
+        }
+        nm.notify((int) (System.currentTimeMillis() % 100000000L), b.build());
+    }
+}
+JAVAEOF
 if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; echo "google-services.json copie (notifications push actives)"; else echo "Pas de google-services.json : notifications push desactivees"; fi
 
 python3 - <<'PYEOF'

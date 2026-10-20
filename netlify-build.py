@@ -1,6 +1,84 @@
 # Construit le site web (supervision sur ordinateur) et le paquet de mise à jour de l'appli Android.
 import os, re, shutil, json, zipfile
 
+NOTIFY_JS = r'''// Envoie les notifications push (gratuit, sans formule Blaze).
+// Variable Netlify requise : FIREBASE_SERVICE_ACCOUNT (contenu du fichier JSON de cle de service).
+const admin = require('firebase-admin');
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
+const reply = (code, obj) => ({ statusCode: code, headers: { ...CORS, 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
+
+function init() {
+  if (admin.apps.length) return;
+  admin.initializeApp({
+    credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
+    databaseURL: process.env.FIREBASE_DB_URL || 'https://traceme-9296f-default-rtdb.firebaseio.com'
+  });
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: CORS, body: '' };
+  if (event.httpMethod !== 'POST') return reply(405, { error: 'POST uniquement' });
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return reply(500, { error: 'FIREBASE_SERVICE_ACCOUNT manquant' });
+  try {
+    init();
+    const h = event.headers || {};
+    const tok = String(h.authorization || h.Authorization || '').replace(/^Bearer\s+/i, '');
+    const dec = await admin.auth().verifyIdToken(tok);
+    const me = dec.uid;
+    const b = JSON.parse(event.body || '{}');
+    const db = admin.database();
+    const val = async (p) => (await db.ref(p).get()).val();
+    const isAdmin = async (u) => (await val('admins/' + u)) === true;
+    const related = async (a, c) => (await isAdmin(a)) || (await isAdmin(c)) ||
+      !!(await val('grants/' + a + '/' + c)) || !!(await val('grants/' + c + '/' + a));
+    const myName = String((await val('profiles/' + me + '/name')) || dec.email || 'Trace Me').slice(0, 40);
+
+    let targets = [];
+    let data;
+    const type = String(b.type || '');
+    if (type === 'chat' || type === 'ring' || type === 'start') {
+      const to = String(b.to || '');
+      if (!to || to === me || !(await related(me, to))) return reply(403, { error: 'non autorise' });
+      if (type !== 'chat' && (await val('profiles/' + to + '/cmdOk')) !== true) return reply(403, { error: 'commandes non autorisees' });
+      targets = [to];
+      if (type === 'chat') data = { type, title: '💬 ' + myName, body: b.pos ? '📍 Position partagée' : String(b.text || '').slice(0, 120), from: me };
+      else if (type === 'ring') data = { type, title: '🔔 ' + myName, body: 'fait sonner votre téléphone', from: me };
+      else data = { type, title: '▶ ' + myName, body: 'vous demande de démarrer le suivi. Touchez pour ouvrir Trace Me.', from: me };
+    } else if (type === 'sos' || type === 'zone') {
+      const grants = (await val('grants/' + me)) || {};
+      const admins = (await val('admins')) || {};
+      targets = Array.from(new Set([...Object.keys(grants), ...Object.keys(admins)])).filter((u) => u !== me);
+      if (type === 'sos') data = { type, title: '🆘 SOS de ' + myName, body: 'Touchez pour voir sa position.', from: me, lat: String(b.lat || ''), lng: String(b.lng || '') };
+      else data = { type, title: '📍 ' + myName, body: (b.enter ? 'est arrivé(e) : ' : 'a quitté : ') + String(b.zone || 'zone').slice(0, 40), from: me };
+    } else return reply(400, { error: 'type inconnu' });
+
+    let sent = 0;
+    for (const u of targets) {
+      const toks = Object.keys((await val('tokens/' + u)) || {});
+      if (!toks.length) continue;
+      const res = await admin.messaging().sendEachForMulticast({ tokens: toks, data, android: { priority: 'high', ttl: 120000 } });
+      sent += res.successCount;
+      for (let i = 0; i < res.responses.length; i++) {
+        const r = res.responses[i];
+        if (!r.success && r.error && /registration-token-not-registered|invalid-registration-token/.test(r.error.code || '')) {
+          await db.ref('tokens/' + u + '/' + toks[i]).remove().catch(() => {});
+        }
+      }
+    }
+    return reply(200, { sent });
+  } catch (e) {
+    return reply(500, { error: String((e && e.message) || e) });
+  }
+};
+'''
+os.makedirs('netlify/functions', exist_ok=True)
+open('netlify/functions/notify.js', 'w', encoding='utf-8').write(NOTIFY_JS)
+
 NM = 'node_modules'
 shutil.rmtree('web', ignore_errors=True)
 os.makedirs('web/update')
