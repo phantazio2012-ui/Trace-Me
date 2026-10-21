@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "437874589109",
+    "firebase_url": "https://traceme-9296f-default-rtdb.firebaseio.com",
+    "project_id": "traceme-9296f",
+    "storage_bucket": "traceme-9296f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:437874589109:android:b70eab100e95e7ede42dfc",
+        "android_client_info": {
+          "package_name": "appdebug.apk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "437874589109-t8tktdjbkhftbumo1nk2a8h50l9688l9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDDR3fvGB1NL__tvEZaOpRCdBArcqGG-rY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "437874589109-t8tktdjbkhftbumo1nk2a8h50l9688l9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

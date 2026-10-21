@@ -116,11 +116,11 @@ const fmtDur=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+' h
 const fmtDT=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 function toast(msg){const t=document.getElementById('toast');t.innerHTML='<div>'+msg+'</div>';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',7000);
  if(navigator.vibrate)navigator.vibrate(150)}
-async function notify(title,body){
+async function notify(title,body,extra){
  toast('<b>'+esc(title)+'</b><br>'+body);
  const txt=body.replace(/<[^>]+>/g,' ');
  try{
-  if(LN)await LN.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body:txt}]});
+  if(LN)await LN.schedule({notifications:[Object.assign({id:Math.floor(Math.random()*2e9),title,body:txt},extra?{channelId:'msgs',extra}:{})]});
   else if(window.Notification&&Notification.permission==='granted')new Notification(title,{body:txt});
  }catch(e){}
 }
@@ -150,7 +150,7 @@ async function startTrack(){
  setSt('Démarrage du GPS…');render();if(window.cloudTick)setTimeout(()=>cloudTick(true),1500);
  try{
   if(native){
-   try{await LN.requestPermissions()}catch(e){}
+   try{await Promise.race([LN.requestPermissions(),new Promise(r=>setTimeout(r,1500))])}catch(e){}
    watchId=await BG.addWatcher({
      backgroundTitle:'Suivi des déplacements actif',
      backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
@@ -190,7 +190,7 @@ async function onPos(loc){
 function tick(){
  if(!tracking||!anchor||paused)return;
  if(!curStop&&!opening&&Date.now()-anchor.t>=STOP_MS)openStop(anchor,Date.now(),true);
- else if(curStop){curStop.end=Date.now();save();if(currentTab==='live')render()}
+ else if(curStop){curStop.end=Date.now();save();if(currentTab==='live'&&!(document.activeElement&&/SELECT|INPUT/.test(document.activeElement.tagName)))render()}
 }
 setInterval(tick,5000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();render();draw()}});
@@ -348,9 +348,9 @@ function render(){
  }
  if(currentTab==='stops'){
   const st=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).slice().reverse();
-  el.innerHTML=periodBar()+(st.length?st.map(s=>{const p=D.places.find(x=>x.id===s.placeId)||{};
-   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc((p.icon||'📍')+' '+(s.name||'Arrêt'))+'</b>'+safetyTag(p)+'</div>'+(p.note?'<div class="mut">📝 '+esc(p.note)+'</div>':'')+'<div class="mut">'+fmtDT(s.start)+' · '+fmtDur(s.end-s.start)+'</div>'+
-   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join(''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
+  el.innerHTML=periodBar()+(window.__all=D.stops.slice().sort((a,b)=>a.start-b.start),'')+(st.length?st.map(s=>{const p=D.places.find(x=>x.id===s.placeId)||{};
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc((p.icon||'📍')+' '+(s.name||'Arrêt'))+'</b>'+safetyTag(p)+'</div>'+(p.note?'<div class="mut">📝 '+esc(p.note)+'</div>':'')+'<div class="mut">'+fmtDT(s.start)+' · '+fmtDur(s.end-s.start)+'</div>'+tripLine(s)+
+   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="rtFromStop(\''+s.id+'\')">🧭 Itinéraire</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join(''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
  }
  if(currentTab==='stats'){
   const s=stats();
@@ -468,7 +468,7 @@ function evText(e){const n=evName(e);return e.type==='sos'?'🆘 SOS de '+n:(e.t
 function announce(e){
  if(e.type==='sos'){const a=document.getElementById('alert');if(a){a.className='bad';a.textContent='🆘 SOS de '+evName(e)+' — touchez pour voir sa position';a.onclick=()=>{a.className='';a.onclick=function(){this.className=''};if(map)map.setView([e.lat,e.lng],17)}}
   if(navigator.vibrate)navigator.vibrate([500,200,500,200,500])}
- notify(e.type==='sos'?'🆘 Alerte SOS':'Zone d\'alerte',esc(evText(e)))}
+ notify(e.type==='sos'?'🆘 Alerte SOS':'Zone d\'alerte',esc(evText(e)),{ev:1})}
 function listenGrants(){grantsRef=fbDb.ref('grants/'+ME.uid);grantsRef.on('value',s=>{GRANTS=s.val()||{};if(currentTab==='acct')render()},()=>{})}
 function listenMyZones(){zonesRef=fbDb.ref('zones/'+ME.uid);zonesRef.on('value',s=>{MYZONES=s.val()||{};zst={};if(!viewing)draw();if(currentTab==='acct')render()},()=>{})}
 function listenMyViews(){viewsRef=fbDb.ref('views/'+ME.uid).limitToLast(10);viewsRef.on('value',s=>{MYVIEWS=Object.values(s.val()||{}).sort((a,b)=>b.t-a.t);if(currentTab==='acct')render()},()=>{})}
@@ -672,11 +672,11 @@ window.exportFile=async kind=>{
   else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
  }catch(e){toast('Export impossible : '+esc(e.message||e))}};
 /* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
-const APP_VERSION='5.0.0';
+const APP_VERSION='5.1.0';
 const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
 const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
 const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
-const AUTO_START_M=150,AUTO_STOP_MS=10*60000;
+const AUTO_START_M=100,AUTO_STOP_MS=10*60000;
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const vNum=v=>String(v||'0').split('.').map(x=>+x||0);
@@ -705,30 +705,50 @@ function updateCard(){
  (UPD?'<div style="margin-bottom:8px">🆕 Version <b>'+esc(UPD.version)+'</b> disponible'+(UPD.note?'<div class="mut">'+esc(UPD.note)+'</div>':'')+'</div><button class="btn" onclick="installUpdate()">Installer maintenant</button>':'<button class="btn s" onclick="checkUpdate(true)">Rechercher une mise à jour</button>')+'</div>'}
 if(native){setTimeout(()=>checkUpdate(false),5000);setInterval(()=>checkUpdate(false),6*3600000)}
 
-/* ----- 2a. démarrage automatique quand je bouge (veille visible, avec mon accord) ----- */
-let sbId=null,sbAnchor=null,autoRun=false,sbOff=false,autoStopping=false;
+/* ----- 2a. démarrage automatique quand je bouge (veille visible, avec mon accord) -----
+   Un seul suivi léger reste actif en permanence tant que l'option est cochée : le service Android
+   n'est jamais arrêté, donc le suivi complet peut démarrer même écran éteint (Android interdit
+   de relancer un service depuis l'arrière-plan). */
+let autoW=null,sbAnchor=null,sbInfo=null,autoRun=false,autoSusp=false,autoStopping=false,autoBusy=false;
 async function enterStandby(){
- if(!native||!BG||!D.auto||tracking||sbId!=null||sbOff||viewing)return;
+ if(!native||!BG||!D.auto||autoW!=null||autoSusp||viewing)return;
  try{
-  sbAnchor=null;
-  sbId=await BG.addWatcher({backgroundTitle:'Trace Me en veille',backgroundMessage:'Le suivi démarre tout seul quand vous bougez',requestPermissions:true,stale:false,distanceFilter:50},(loc,err)=>{
-   if(err){if(err.code==='NOT_AUTHORIZED')leaveStandby();return}
-   if(!loc)return;const p={lat:loc.latitude,lng:loc.longitude};
+  sbAnchor=null;sbInfo=null;
+  autoW=await BG.addWatcher({backgroundTitle:'Trace Me en veille',backgroundMessage:'Le suivi démarre tout seul quand vous bougez',requestPermissions:true,stale:false,distanceFilter:30},(loc,err)=>{
+   if(err){if(err.code==='NOT_AUTHORIZED'){setSt('Veille : localisation non autorisée')}return}
+   if(!loc||autoSusp)return;
+   if(tracking){sbAnchor=null;return}
+   if(loc.accuracy>100)return;
+   const p={lat:loc.latitude,lng:loc.longitude,t:Date.now()};
+   sbInfo={t:Date.now(),acc:Math.round(loc.accuracy||0),d:0};
    if(!sbAnchor){sbAnchor=p;return}
-   if(dist(sbAnchor,p)>=AUTO_START_M)autoStart()});
+   const d=dist(sbAnchor,p),sp=(loc.speed!=null&&loc.speed>=0)?loc.speed:0;sbInfo.d=Math.round(d);
+   if(d>=AUTO_START_M||(sp>=2.5&&d>=40)){autoStart();return}
+   if(p.t-sbAnchor.t>5*60000)sbAnchor=p;
+   if(currentTab==='live'&&!document.activeElement.closest('#panel'))render()});
   setSt('Veille automatique');
- }catch(e){sbId=null}}
-async function leaveStandby(){if(sbId!=null){const i=sbId;sbId=null;try{await BG.removeWatcher({id:i})}catch(e){}}}
-async function autoStart(){await leaveStandby();notify('Trace Me','Mouvement détecté : suivi démarré.');await startTrack();autoRun=true}
+ }catch(e){autoW=null}}
+async function leaveStandby(){if(autoW!=null){const i=autoW;autoW=null;try{await BG.removeWatcher({id:i})}catch(e){}}}
+async function autoStart(){
+ if(tracking||autoBusy)return;autoBusy=true;
+ try{notify('Trace Me','Mouvement détecté : suivi démarré.',{auto:1});await startTrack();autoRun=tracking;sbAnchor=null}
+ finally{autoBusy=false}}
 setInterval(()=>{
- if(tracking&&autoRun&&!paused&&anchor&&Date.now()-anchor.t>=AUTO_STOP_MS){autoRun=false;autoStopping=true;stopTrack().then(()=>{autoStopping=false;setSt('Veille automatique');enterStandby()})}
+ if(tracking&&autoRun&&!paused&&anchor&&Date.now()-anchor.t>=AUTO_STOP_MS){autoRun=false;autoStopping=true;stopTrack().then(()=>{autoStopping=false;sbAnchor=null;setSt('Veille automatique');enterStandby()})}
 },30000);
 {const f1=window.stopTrack,f2=window.startTrack;
- window.stopTrack=function(){const was=tracking;const r=f1.apply(this,arguments);if(was&&D.auto&&!viewing&&!autoStopping){sbOff=true;autoRun=false;toast('Veille automatique suspendue jusqu\'au prochain démarrage de l\'appli.')}return r};
- window.startTrack=function(){if(viewing){toast('Lecture seule : action impossible.');return}leaveStandby();autoRun=false;sbOff=false;return f2.apply(this,arguments)}}
-window.setAuto=v=>{D.auto=!!v;sbOff=false;save();if(v){if(!native)toast('Disponible dans l\'application Android.');else enterStandby()}else{leaveStandby();autoRun=false}render()};
+ window.stopTrack=function(){const was=tracking;const r=f1.apply(this,arguments);if(was&&D.auto&&!viewing&&!autoStopping){autoSusp=true;autoRun=false;leaveStandby();toast('Veille automatique suspendue jusqu\'au prochain démarrage de l\'appli.')}return r};
+ window.startTrack=function(){if(viewing){toast('Lecture seule : action impossible.');return}autoRun=false;autoSusp=false;return f2.apply(this,arguments)}}
+window.setAuto=v=>{D.auto=!!v;autoSusp=false;save();if(v){if(!native)toast('Disponible dans l\'application Android.');else enterStandby()}else{leaveStandby();autoRun=false}render()};
+window.retryStandby=()=>{autoSusp=false;enterStandby();render()};
 function autoCard(){
- return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.auto?'checked':'')+' onchange="setAuto(this.checked)" style="margin-top:3px"><span><b>🤖 Démarrage automatique</b><br><span class="mut">Trace Me reste en veille (une notification permanente le montre) et lance le suivi dès que vous vous déplacez d\'environ '+AUTO_START_M+' m. Il se remet en veille après 10 min sans bouger. Si vous arrêtez le suivi vous-même, la veille est suspendue jusqu\'au prochain démarrage de l\'appli.</span></span></label></div>'}
+ return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.auto?'checked':'')+' onchange="setAuto(this.checked)" style="margin-top:3px"><span><b>🤖 Démarrage automatique</b><br><span class="mut">Trace Me reste en veille (une notification permanente le montre) et lance le suivi dès que vous vous déplacez d\'environ '+AUTO_START_M+' m, même écran éteint. Il se remet en veille après 10 min sans bouger. Si vous arrêtez le suivi vous-même, la veille est suspendue jusqu\'au prochain démarrage de l\'appli.</span></span></label></div>'}
+function standbyCard(){
+ if(!native||!D.auto||viewing||tracking)return '';
+ const on=autoW!=null;
+ return '<div class="card"><b>🤖 Veille automatique : '+(on?'active':(autoSusp?'suspendue':'en cours de démarrage'))+'</b><div class="mut" style="margin-top:4px">'+
+  (on?(sbInfo?'Dernière position reçue il y a '+(Date.now()-sbInfo.t<60000?'moins d\'1 min':fmtDur(Date.now()-sbInfo.t))+' · écart à la référence : '+sbInfo.d+' m (démarrage à '+AUTO_START_M+' m).':'En attente de la première position… Marchez quelques dizaines de mètres.'):(autoSusp?'Vous avez arrêté le suivi vous-même.':'Vérifiez que la localisation est sur « Toujours autoriser ».'))+'</div>'+
+  (on?'':'<div class="row" style="margin-top:8px"><button class="btn s" onclick="retryStandby()">'+(autoSusp?'Réactiver la veille':'Relancer la veille')+'</button></div>')+'</div>'}
 
 /* ----- 2b. commandes à distance (uniquement si la personne les autorise) ----- */
 let cmdRef=null,ringTimer=null,actx=null,aiv=null;
@@ -774,7 +794,7 @@ function listenChat(){
  inboxRef.on('value',s=>{INBOX=s.val()||{};let mx=seenInbox;
   Object.entries(INBOX).forEach(([u,e])=>{if(!e)return;
    if(e.t>seenInbox){const seeing=openChat&&openChat.uid===u&&currentTab==='chat'&&document.visibilityState==='visible';
-    if(!seeing&&(!PUSH_ON||document.visibilityState==='visible'))notify('💬 '+(e.name||'Message'),esc(e.pos?'📍 Position partagée':(e.text||'')));
+    if(!seeing&&(!PUSH_ON||document.visibilityState==='visible'))notify('💬 '+(e.name||'Message'),esc(e.pos?'📍 Position partagée':(e.text||'')),{chat:u});
     if(e.t>mx)mx=e.t}});
   if(mx>seenInbox){seenInbox=mx;lsSet('tm_inseen',String(mx))}
   if(openChat&&currentTab==='chat')markRead(openChat.uid);
@@ -846,15 +866,94 @@ async function setupPush(){
 async function dropToken(){try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
 
 /* ----- liaison avec la connexion ----- */
-function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
+function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
 function v5Logout(){try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
 function v5Cards(){return cmdCard()}
+
+/* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
+const APP_VER_NOTE='5.1';
+let RT={a:null,b:null,f:'normale',res:null},rtLayer=null;
+const RT_F={fluide:1,normale:1.4,dense:1.9};
+const rtLabel=p=>p?esc(p.label||(p.lat.toFixed(4)+', '+p.lng.toFixed(4))):'<span class="mut">à choisir</span>';
+async function getPos(){
+ if(last)return{lat:last.lat,lng:last.lng};
+ if(!navigator.geolocation)return null;
+ try{return await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){return null}}
+window.rtSet=async(w,src)=>{
+ let p=null;
+ if(src==='me'){const g=await getPos();if(!g){toast('Position introuvable. Activez le GPS et réessayez.');return}p={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ else if(src==='map'){if(!map)return;const c=map.getCenter();p={lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6),label:'Centre de la carte'}}
+ else if(String(src).startsWith('stop:')){const s=D.stops.find(x=>x.id===src.slice(5));if(!s)return;p={lat:s.lat,lng:s.lng,label:s.name||'Arrêt'}}
+ else{const pl=D.places.find(x=>x.id===src);if(!pl)return;p={lat:pl.lat,lng:pl.lng,label:pl.name}}
+ RT[w]=p;RT.res=null;rtDraw();render()};
+window.rtFromStop=async id=>{await rtSet('b','stop:'+id);if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ currentTab='live';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='live'));rtDraw();render()};
+window.rtFactor=v=>{RT.f=v;render()};
+window.rtClear=()=>{RT={a:null,b:null,f:RT.f,res:null};rtDraw();render()};
+window.rtSwap=()=>{const t=RT.a;RT.a=RT.b;RT.b=t;RT.res=null;rtDraw();render()};
+function rtDraw(){
+ if(!map)return;if(!rtLayer)rtLayer=L.layerGroup().addTo(map);rtLayer.clearLayers();
+ const pin=(p,t,c)=>L.circleMarker([p.lat,p.lng],{radius:11,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).bindTooltip(t,{permanent:true,direction:'top'}).addTo(rtLayer);
+ if(RT.res)L.polyline(RT.res.geo,{color:'#ffffff',weight:8,opacity:.9}).addTo(rtLayer),L.polyline(RT.res.geo,{color:'#2d8cff',weight:5}).addTo(rtLayer);
+ if(RT.a)pin(RT.a,'A','#2ecc71');if(RT.b)pin(RT.b,'B','#ff5c5c')}
+window.rtCalc=async()=>{
+ if(!RT.a||!RT.b){toast('Choisissez le point A et le point B.');return}
+ toast('Calcul de l\'itinéraire…');let r=null;
+ try{
+  const u='https://routing.openstreetmap.de/routed-car/route/v1/driving/'+RT.a.lng+','+RT.a.lat+';'+RT.b.lng+','+RT.b.lat+'?overview=full&geometries=geojson';
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+  const j=await (await fetch(u,{signal:ctl.signal})).json();clearTimeout(to);
+  const rt=j.routes&&j.routes[0];
+  if(rt)r={m:rt.distance,s:rt.duration,geo:rt.geometry.coordinates.map(c=>[c[1],c[0]]),road:true}
+ }catch(e){}
+ if(!r){const d=dist(RT.a,RT.b)*1.3;r={m:d,s:d/(30000/3600),geo:[[RT.a.lat,RT.a.lng],[RT.b.lat,RT.b.lng]],road:false}}
+ RT.res=r;rtDraw();render();
+ try{if(map)map.fitBounds(r.geo,{padding:[40,40]})}catch(e){}};
+window.rtNav=async()=>{if(!RT.a||!RT.b)return;
+ const u='https://www.google.com/maps/dir/?api=1&origin='+RT.a.lat+','+RT.a.lng+'&destination='+RT.b.lat+','+RT.b.lng+'&travelmode=driving';
+ try{BR?await BR.open({url:u}):window.open(u,'_blank')}catch(e){window.open(u,'_blank')}};
+function placeOpts(w){return '<select onchange="if(this.value){rtSet(\''+w+'\',this.value);this.value=\'\'}" style="max-width:100%"><option value="">Un lieu enregistré…</option>'+
+ D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).slice(0,60).map(p=>'<option value="'+p.id+'">'+esc(pname(p))+'</option>').join('')+'</select>'}
+function rtCard(){
+ const r=RT.res,f=RT_F[RT.f]||1;
+ const row=(w,l)=>'<div style="margin-top:8px"><b>'+l+'</b> : '+rtLabel(RT[w])+'<div class="row" style="margin-top:4px"><button class="btn s" onclick="rtSet(\''+w+'\',\'me\')">📍 Ma position</button><button class="btn s" onclick="rtSet(\''+w+'\',\'map\')">🎯 Centre de la carte</button></div><div style="margin-top:4px">'+placeOpts(w)+'</div></div>';
+ let res='';
+ if(r){const car=r.s*f,walk=r.m/(5000/3600);
+  res='<div class="grid" style="margin-top:10px"><div class="card" style="margin:0"><div class="mut">Distance'+(r.road?' (par la route)':' (estimée)')+'</div><div class="big">'+fmtKm(r.m)+'</div></div>'+
+  '<div class="card" style="margin:0"><div class="mut">🚗 Voiture / moto</div><div class="big">'+fmtDur(car*1000)+'</div></div></div>'+
+  '<div class="mut" style="margin-top:6px">🚶 À pied : '+fmtDur(walk*1000)+' · Arrivée estimée en voiture : '+new Date(Date.now()+car*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(r.road?'':' · Itinéraire routier indisponible (pas de connexion) : distance à vol d\'oiseau ×1,3.')+'</div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn s" onclick="rtNav()">🧭 Ouvrir la navigation</button></div>'}
+ return '<div class="card"><div class="row" style="justify-content:space-between"><b>🧭 Distance et temps A → B</b><button class="btn s" onclick="rtSwap()" style="padding:4px 10px">⇅</button></div>'+row('a','A (départ)')+row('b','B (arrivée)')+
+  '<div class="row" style="margin-top:10px"><span class="mut">Circulation :</span><select onchange="rtFactor(this.value)"><option value="fluide"'+(RT.f==='fluide'?' selected':'')+'>Fluide</option><option value="normale"'+(RT.f==='normale'?' selected':'')+'>Normale (+40 %)</option><option value="dense"'+(RT.f==='dense'?' selected':'')+'>Dense (+90 %)</option></select></div>'+
+  '<div class="row" style="margin-top:10px"><button class="btn" onclick="rtCalc()">Calculer</button><button class="btn s" onclick="rtClear()">Effacer</button></div>'+res+
+  '<div class="mut" style="margin-top:6px">Le temps affiché dépend de la circulation choisie : le calcul de base suppose une route dégagée.</div></div>'}
+/* distance et temps réellement parcourus entre deux arrêts consécutifs */
+function tripLine(s){
+ const all=window.__all||[],i=all.findIndex(x=>x.id===s.id);if(i<1)return '';
+ const p=all[i-1],a=p.end,b=s.start;if(!(b>a))return '';
+ const pts=D.pts.filter(x=>x.t>=a-60000&&x.t<=b+60000);let m=0;
+ for(let k=1;k<pts.length;k++){if(pts[k].s!==pts[k-1].s)continue;const d=dist(pts[k-1],pts[k]),dt=pts[k].t-pts[k-1].t;if(dt>0&&d/(dt/1000)>60)continue;m+=d}
+ const est=m<1;if(est)m=dist(p,s);
+ return '<div class="mut" style="margin-top:4px">🛣 Depuis « '+esc(p.name||'arrêt précédent')+' » : <b>'+(est?'≈ ':'')+fmtKm(m)+'</b> · '+fmtDur(b-a)+' de trajet</div>'}
+/* notifications visibles hors de l'application, comme WhatsApp */
+async function setupNotifs(){
+ if(!LN)return;
+ try{await Promise.race([LN.requestPermissions(),new Promise(r=>setTimeout(r,2000))])}catch(e){}
+ try{await LN.createChannel({id:'msgs',name:'Messages et alertes',description:'Messages, SOS et alertes de zone',importance:5,visibility:1,vibration:true,lights:true})}catch(e){}
+ try{LN.addListener('localNotificationActionPerformed',a=>{const x=a&&a.notification&&a.notification.extra;if(x&&x.chat){window.__pendingChat=x.chat;if(ME&&fbDb)openChatWith(x.chat)}})}catch(e){}}
+{const _r6=render;
+ render=function(){_r6();
+  if(currentTab!=='live')return;const el=document.getElementById('panel');if(!el)return;
+  const c=document.getElementById('ctl'),h=standbyCard()+(viewing?'':'')+rtCard();
+  if(c)c.insertAdjacentHTML('afterend',h);else el.insertAdjacentHTML('beforeend',h)}}
+setupNotifs();
 
 fbInit();
 
 draw();render();
 // reprise automatique si le suivi était actif avant la fermeture de l'app
-if(native&&D.wasTracking)startTrack();else if(native&&D.auto)enterStandby();
+if(native&&D.wasTracking)startTrack();
+if(native&&D.auto)enterStandby();
 </script>
 </body>
 </html>
