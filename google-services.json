@@ -8,9 +8,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:437874589109:android:b70eab100e95e7ede42dfc",
+        "mobilesdk_app_id": "1:437874589109:android:0fca2944fadf7a6fe42dfc",
         "android_client_info": {
-          "package_name": "appdebug.apk"
+          "package_name": "com.cyrille.traceme"
         }
       },
       "oauth_client": [
