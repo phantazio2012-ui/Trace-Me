@@ -450,7 +450,7 @@ function fbInit(){
    try{const s=await fbDb.ref('admins/'+u.uid).get();IS_ADMIN=s.val()===true}catch(e){}
    updateNav();
    if(IS_ADMIN)listenTeam();
-   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();v53Login();
+   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();v53Login();v54Login();
    await pushProfile();cloudTick(true);render();
   });
   setInterval(()=>cloudTick(false),60000);
@@ -571,12 +571,12 @@ function teamPanel(){
  const L=teamList(),codeCard='<div class="card"><b>🔑 J\'ai un code</b><div class="mut" style="margin:4px 0 8px">Entrez le code reçu d\'une personne qui accepte d\'être suivie.</div><div class="row"><input type="text" id="cin" placeholder="XXXX-XXXX" maxlength="9" autocapitalize="characters" style="flex:1"><button class="btn" onclick="useCode()">Suivre</button></div></div>';
  if(!L.length)return codeCard+evCard()+'<div class="card"><b>'+(IS_ADMIN?'👥 Équipe':'👥 Suivis')+'</b><div class="mut" style="margin-top:6px">'+(IS_ADMIN?'Aucun utilisateur inscrit pour le moment. Demandez à vos chauffeurs de créer un compte.':'Vous ne suivez personne pour le moment.')+'</div></div>';
  const tot=L.reduce((a,p)=>a+((p.stats&&p.stats.m)||0),0),on=L.filter(p=>p.tracking&&Date.now()-(p.lastSeen||0)<180000).length;
- return '<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+on+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div>'+evCard()+
+ return '<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+on+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div>'+broadcastCard()+evCard()+
   L.map(p=>{const live=p.tracking&&Date.now()-(p.lastSeen||0)<180000,st=p.stats&&p.stats.t&&Date.now()-p.stats.t<86400000?p.stats:null,lv=p.live&&p.share!==false;
-   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':'#8fa6d6')+'"></span>'+(live?'En route':(p.lastSeen?ago(p.lastSeen):'jamais vu'))+'</span></div>'+
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+(BLK[p.uid]===true?' <span class="tag t-na">🚫 bloqué</span>':'')+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':'#8fa6d6')+'"></span>'+(live?'En route':(p.lastSeen?ago(p.lastSeen):'jamais vu'))+'</span></div>'+
    '<div class="mut">'+esc(p.email||'')+'</div>'+badgeTags(p)+
    '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
-   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+'</div></div>'}).join('')+codeCard}
+   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+adminButtons(p.uid)+'</div></div>'}).join('')+codeCard}
 function clearTeam(){if(teamLayer){teamLayer.clearLayers()}}
 function drawTeam(){
  if(!map||!IS_ADMIN||viewing)return;
@@ -683,7 +683,7 @@ window.exportFile=async kind=>{
   else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
  }catch(e){toast('Export impossible : '+esc(e.message||e))}};
 /* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
-const APP_VERSION='5.3.0';
+const APP_VERSION='5.4.0';
 const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
 const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
 const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
@@ -710,10 +710,14 @@ window.installUpdate=async()=>{
  if(tracking&&!confirm('Le suivi va redémarrer quelques secondes. Continuer ?'))return;
  updBusy=true;toast('Téléchargement de la mise à jour…');
  try{const b=await UP.download({url:UPD.url,version:UPD.version});toast('Installation…');await UP.set({id:b.id})}
- catch(e){updBusy=false;toast('Mise à jour impossible : '+esc(e.message||e))}};
+ catch(e){updBusy=false;let d='';
+  try{const r=await fetch(UPD.url,{cache:'no-store'});const bl=await r.blob();d='\nTest réseau : HTTP '+r.status+', '+bl.size+' octets'}catch(e2){d='\nTest réseau : '+(e2.message||e2)}
+  UPDERR=(e.message||String(e))+' | code='+(e.code||'')+' | '+(()=>{try{return JSON.stringify(e)}catch(_){return ''}})()+d;
+  toast('Mise à jour impossible (détails dans Compte → Mise à jour)');if(currentTab==='acct')render()}};
+let UPDERR='';
 function updateCard(){
  return '<div class="card"><b>🔄 Mise à jour</b><div class="mut" style="margin:4px 0 8px">Version installée : <b>'+APP_VERSION+'</b></div>'+
- (UPD?'<div style="margin-bottom:8px">🆕 Version <b>'+esc(UPD.version)+'</b> disponible'+(UPD.note?'<div class="mut">'+esc(UPD.note)+'</div>':'')+'</div><button class="btn" onclick="installUpdate()">Installer maintenant</button>':'<button class="btn s" onclick="checkUpdate(true)">Rechercher une mise à jour</button>')+'</div>'}
+ (UPD?'<div style="margin-bottom:8px">🆕 Version <b>'+esc(UPD.version)+'</b> disponible'+(UPD.note?'<div class="mut">'+esc(UPD.note)+'</div>':'')+'</div><button class="btn" onclick="installUpdate()">Installer maintenant</button>':'<button class="btn s" onclick="checkUpdate(true)">Rechercher une mise à jour</button>')+(UP?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="testUpdate()">🧪 Tester le téléchargement</button></div>':'')+(UPDERR?'<div class="mut" style="margin-top:8px;user-select:text;word-break:break-all;white-space:pre-wrap">⚠️ '+esc(UPDERR)+'</div>':'')+'</div>'}
 if(native){setTimeout(()=>checkUpdate(false),5000);setInterval(()=>checkUpdate(false),6*3600000)}
 
 /* ----- 2a. démarrage automatique quand je bouge (veille visible, avec mon accord) -----
@@ -878,7 +882,7 @@ async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).u
 
 /* ----- liaison avec la connexion ----- */
 function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
-function v5Logout(){v53Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
+function v5Logout(){v53Logout();v54Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
 function v5Cards(){return cmdCard()}
 
 /* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
@@ -1060,6 +1064,64 @@ function drawRank(){
  render=function(){_r53();const el=document.getElementById('panel');if(!el)return;
   if(currentTab==='live'&&!viewing)el.insertAdjacentHTML('beforeend',peopleCard());drawRank()}}
 window.addEventListener('resize',()=>setTimeout(drawRank,200));
+
+/* ===== v5.4 : administrateur (bloquer, supprimer, message à tous) + test de mise à jour ===== */
+let BLK={},blkRef=null,myBlk=false,myBlkRef=null;
+function v54Login(){
+ myBlkRef=fbDb.ref('blocked/'+ME.uid);myBlkRef.on('value',s=>{myBlk=s.val()===true;blockScreen()},()=>{});
+ if(IS_ADMIN){blkRef=fbDb.ref('blocked');blkRef.on('value',s=>{BLK=s.val()||{};if(currentTab==='team'&&!viewing)render()},()=>{})}}
+function v54Logout(){try{myBlkRef&&myBlkRef.off();blkRef&&blkRef.off()}catch(e){}myBlkRef=blkRef=null;BLK={};myBlk=false;blockScreen()}
+function blockScreen(){
+ let o=document.getElementById('blockov');
+ if(!myBlk){if(o)o.style.display='none';return}
+ if(!o){o=document.createElement('div');o.id='blockov';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#0b2a66;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:10px';
+  o.innerHTML='<div style="font-size:54px">🚫</div><h2 style="margin:0">Compte bloqué</h2><div style="opacity:.85">Votre accès a été suspendu par l\'administrateur. Contactez-le pour le rétablir.</div><button class="btn" onclick="logout()">Se déconnecter</button>';document.body.appendChild(o)}
+ o.style.display='flex';if(tracking){try{stopTrack()}catch(e){}}}
+window.setBlocked=async(u,v)=>{
+ const p=TEAM[u]||{},n=p.name||p.email||u;
+ if(!IS_ADMIN||u===ME.uid)return;
+ if(v&&!confirm('Bloquer '+n+' ? Il ne pourra plus utiliser l\'application ni envoyer de données.'))return;
+ try{if(v){await fbDb.ref('blocked/'+u).set(true);await fbDb.ref('directory/'+u).remove().catch(()=>{})}else await fbDb.ref('blocked/'+u).remove();
+  toast(v?'🚫 '+esc(n)+' est bloqué(e).':'✅ '+esc(n)+' est débloqué(e).')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+async function adminCall(payload){
+ if(!SITE||!ME)throw new Error('SITE_URL non configuré');
+ const t=await ME.getIdToken(),r=await fetch(SITE+'/.netlify/functions/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(payload)});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+window.deleteUser=async u=>{
+ const p=TEAM[u]||{},n=p.name||p.email||u;
+ if(!IS_ADMIN||u===ME.uid)return;
+ if(!confirm('Supprimer définitivement le compte de '+n+' ?\nSes trajets, arrêts, lieux et messages seront effacés.'))return;
+ if(!confirm('Dernière confirmation : suppression IRRÉVERSIBLE de '+n+'.'))return;
+ toast('Suppression…');
+ try{await adminCall({type:'deluser',to:u});toast('🗑 Compte de '+esc(n)+' supprimé.');return}catch(e){}
+ try{await fbDb.ref('blocked/'+u).set(true);
+  for(const pth of ['data/'+u,'zones/'+u,'directory/'+u,'profiles/'+u])await fbDb.ref(pth).remove().catch(()=>{});
+  toast('🗑 Données de '+esc(n)+' effacées et accès bloqué (le compte e-mail reste dans Firebase : suppression complète possible avec la fonction Netlify).')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.broadcast=async()=>{
+ const text=(prompt('Message à envoyer à tous les utilisateurs :')||'').trim().slice(0,500);if(!text)return;
+ const L=teamList().filter(p=>BLK[p.uid]!==true);
+ if(!confirm('Envoyer ce message à '+L.length+' personne(s) ?'))return;
+ let n=0;
+ for(const p of L){try{const t=Date.now();
+  await fbDb.ref('chats/'+cid(ME.uid,p.uid)).push({from:ME.uid,name:myName(),text,t});
+  await fbDb.ref('inbox/'+p.uid+'/'+ME.uid).set({name:myName(),text:text.slice(0,120),t});
+  pushNotify({type:'chat',to:p.uid,text:text.slice(0,120)});n++}catch(e){}}
+ toast('📣 Message envoyé à '+n+' personne(s).')};
+function adminButtons(u){
+ if(!IS_ADMIN||u===(ME&&ME.uid))return '';
+ return (BLK[u]===true?'<button class="btn s" onclick="setBlocked(\''+u+'\',false)">✅ Débloquer</button>':'<button class="btn s" onclick="setBlocked(\''+u+'\',true)">🚫 Bloquer</button>')+'<button class="btn s" onclick="deleteUser(\''+u+'\')">🗑 Supprimer</button>'}
+function broadcastCard(){return IS_ADMIN?'<div class="card"><b>📣 Message à tous</b><div class="mut" style="margin:4px 0 8px">Envoie un message à tous les utilisateurs inscrits (chacun le reçoit dans son Chat).</div><button class="btn" onclick="broadcast()">Écrire un message</button></div>':''}
+window.testUpdate=async()=>{
+ if(!UP){toast('Disponible dans l\'application Android.');return}
+ UPDERR='Test en cours…';render();
+ let pv='';try{pv=JSON.stringify(await UP.getPluginVersion())}catch(e){pv='?'}
+ const url=SITE+'/update/bundle.zip';let d='';
+ try{const r=await fetch(url,{cache:'no-store'});const bl=await r.blob();d='Réseau (WebView) : HTTP '+r.status+', '+bl.size+' octets'}catch(e){d='Réseau (WebView) : '+(e.message||e)}
+ try{const b=await UP.download({url,version:'test-'+Date.now()});d+='\nTéléchargement natif : OK';try{await UP.delete({id:b.id})}catch(e){}}
+ catch(e){d+='\nTéléchargement natif : ÉCHEC — '+(e.message||'')+' '+(()=>{try{return JSON.stringify(e)}catch(_){return ''}})()}
+ UPDERR='Plugin '+pv+'\n'+d;render()};
 
 fbInit();
 

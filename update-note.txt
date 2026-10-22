@@ -1,1 +1,1 @@
-Personnes connectées + invitations, classement sur la carte, écrans plus simples
+Administrateur : bloquer, supprimer, message à tous. Test de mise à jour dans Compte

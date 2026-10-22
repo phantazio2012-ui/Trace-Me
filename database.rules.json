@@ -10,13 +10,13 @@
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && auth.uid === $uid"
+        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)"
       }
     },
     "data": {
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && auth.uid === $uid"
+        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)"
       }
     },
     "invites": {
@@ -51,7 +51,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
         "$eid": {
-          ".write": "auth != null && auth.uid === $uid && !data.exists()"
+          ".write": "auth != null && ((auth.uid === $uid && !data.exists() && !root.child('blocked').child(auth.uid).exists()) || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))"
         }
       }
     },
@@ -76,7 +76,7 @@
       "$cid": {
         ".read": "auth != null && $cid.contains(auth.uid) && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
         "$mid": {
-          ".write": "auth != null && !data.exists() && $cid.contains(auth.uid) && newData.child('from').val() === auth.uid && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
+          ".write": "auth != null && !root.child('blocked').child(auth.uid).exists() && !data.exists() && $cid.contains(auth.uid) && newData.child('from').val() === auth.uid && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
           ".validate": "newData.hasChildren(['from','text','t']) && newData.child('text').isString() && newData.child('text').val().length <= 500"
         }
       }
@@ -103,7 +103,7 @@
     "directory": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)",
         ".validate": "!newData.exists() || (newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length <= 40)"
       }
     },
@@ -122,6 +122,13 @@
         "$other": {
           ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('invreq').child($uid).child($other).exists())) || (auth.uid === $other && (!newData.exists() || root.child('invreq').child($other).child($uid).exists())))"
         }
+      }
+    },
+    "blocked": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
       }
     }
   }

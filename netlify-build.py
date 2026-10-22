@@ -61,6 +61,17 @@ exports.handler = async (event) => {
       targets = Array.from(new Set([...Object.keys(grants), ...Object.keys(admins)])).filter((u) => u !== me);
       if (type === 'sos') data = { type, title: '🆘 SOS de ' + myName, body: 'Touchez pour voir sa position.', from: me, lat: String(b.lat || ''), lng: String(b.lng || '') };
       else data = { type, title: '📍 ' + myName, body: (b.enter ? 'est arrivé(e) : ' : 'a quitté : ') + String(b.zone || 'zone').slice(0, 40), from: me };
+    } else if (type === 'deluser') {
+      const to = String(b.to || '');
+      if (!(await isAdmin(me)) || !to || to === me || (await isAdmin(to))) return reply(403, { error: 'non autorise' });
+      await db.ref('blocked/' + to).set(true);
+      try { await admin.auth().deleteUser(to); } catch (e) { if (!/user-not-found/.test((e && e.code) || '')) throw e; }
+      for (const p of ['profiles', 'data', 'directory', 'zones', 'events', 'views', 'commands', 'inbox', 'tokens', 'following', 'contacts', 'invreq', 'grants']) await db.ref(p + '/' + to).remove();
+      const gr = (await val('grants')) || {};
+      for (const t of Object.keys(gr)) if (gr[t] && gr[t][to]) await db.ref('grants/' + t + '/' + to).remove();
+      const ch = (await val('chats')) || {};
+      for (const k of Object.keys(ch)) if (k.indexOf(to) >= 0) await db.ref('chats/' + k).remove();
+      return reply(200, { ok: true });
     } else return reply(400, { error: 'type inconnu' });
 
     let sent = 0;
