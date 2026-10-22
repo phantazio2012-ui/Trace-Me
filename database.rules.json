@@ -74,9 +74,9 @@
     },
     "chats": {
       "$cid": {
-        ".read": "auth != null && $cid.contains(auth.uid) && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
+        ".read": "auth != null && $cid.contains(auth.uid) && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
         "$mid": {
-          ".write": "auth != null && !data.exists() && $cid.contains(auth.uid) && newData.child('from').val() === auth.uid && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
+          ".write": "auth != null && !data.exists() && $cid.contains(auth.uid) && newData.child('from').val() === auth.uid && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
           ".validate": "newData.hasChildren(['from','text','t']) && newData.child('text').isString() && newData.child('text').val().length <= 500"
         }
       }
@@ -85,7 +85,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$from": {
-          ".write": "auth != null && auth.uid === $from && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($uid).exists())"
+          ".write": "auth != null && auth.uid === $from && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($uid).exists() || root.child('contacts').child(auth.uid).child($uid).exists())"
         }
       }
     },
@@ -98,6 +98,30 @@
     "tokens": {
       "$uid": {
         ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "directory": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "!newData.exists() || (newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length <= 40)"
+      }
+    },
+    "invreq": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && (auth.uid === $to || auth.uid === $from)",
+          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 40))) || (auth.uid === $to && !newData.exists()))"
+        }
+      }
+    },
+    "contacts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": {
+          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('invreq').child($uid).child($other).exists())) || (auth.uid === $other && (!newData.exists() || root.child('invreq').child($other).child($uid).exists())))"
+        }
       }
     }
   }

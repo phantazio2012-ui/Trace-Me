@@ -43,12 +43,18 @@ exports.handler = async (event) => {
     const type = String(b.type || '');
     if (type === 'chat' || type === 'ring' || type === 'start') {
       const to = String(b.to || '');
-      if (!to || to === me || !(await related(me, to))) return reply(403, { error: 'non autorise' });
+      const okChat = type === 'chat' && !!(await val('contacts/' + me + '/' + to));
+      if (!to || to === me || !(okChat || (await related(me, to)))) return reply(403, { error: 'non autorise' });
       if (type !== 'chat' && (await val('profiles/' + to + '/cmdOk')) !== true) return reply(403, { error: 'commandes non autorisees' });
       targets = [to];
       if (type === 'chat') data = { type, title: '💬 ' + myName, body: b.pos ? '📍 Position partagée' : String(b.text || '').slice(0, 120), from: me };
       else if (type === 'ring') data = { type, title: '🔔 ' + myName, body: 'fait sonner votre téléphone', from: me };
       else data = { type, title: '▶ ' + myName, body: 'vous demande de démarrer le suivi. Touchez pour ouvrir Trace Me.', from: me };
+    } else if (type === 'invite') {
+      const to = String(b.to || '');
+      if (!to || to === me || !(await val('invreq/' + to + '/' + me))) return reply(403, { error: 'non autorise' });
+      targets = [to];
+      data = { type, title: '🤝 ' + myName, body: 'vous invite à échanger sur Trace Me.', from: me };
     } else if (type === 'sos' || type === 'zone') {
       const grants = (await val('grants/' + me)) || {};
       const admins = (await val('admins')) || {};

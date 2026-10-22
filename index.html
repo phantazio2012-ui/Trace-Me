@@ -10,7 +10,15 @@
 :root{--bg:#0b3d91;--bg2:#0f4bb3;--card:#12408f;--line:#2a5cc0;--txt:#fff;--mut:#b9cdf5;--ok:#2ecc71;--warn:#f5b041;--bad:#ff5c5c;--acc:#ffd23f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-#app{display:flex;flex-direction:column;height:100dvh}
+#app{display:flex;flex-direction:column;height:100dvh;position:relative}
+#rank{position:absolute;left:8px;z-index:900;display:none;overflow:auto;width:112px;pointer-events:none}
+#rank .rk{background:rgba(11,42,102,.88);border:1px solid var(--line);border-radius:8px;padding:3px 7px;margin-bottom:3px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+#rank .rk.me{border-color:#ffd23f;color:#ffd23f}
+#rank .rk span{opacity:.75;float:right;margin-left:6px}
+details.card>summary{cursor:pointer;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:after{content:' ▾';opacity:.7}
+details[open].card>summary:after{content:' ▴'}
 header{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
 header h1{font-size:17px;margin:0}
 #st{font-size:12px;color:var(--mut);text-align:right}
@@ -52,10 +60,11 @@ nav button{font-size:11px!important;padding:13px 1px!important}
 </head>
 <body>
 <div id="app">
-  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v5</small></h1><div id="st">Suivi arrêté</div></header>
+  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v5.3</small></h1><div id="st">Suivi arrêté</div></header>
   <div id="vbar"></div>
   <div id="alert" onclick="this.className=''"></div>
   <div id="map"></div>
+  <div id="rank"></div>
   <div id="panel"></div>
   <nav>
     <button data-t="live" class="on">Suivi</button>
@@ -325,10 +334,13 @@ function zonesCard(){const m={},add=(x,k)=>{const key=Math.round(x.lat/0.005)+',
  if(!Z.length)return '<div class="card"><b>🔥 Zones les plus actives</b><div class="mut" style="margin-top:4px">Aucune donnée pour le moment.</div></div>';
  return '<div class="card"><b>🔥 Zones les plus actives</b>'+Z.map((z,i)=>{const pl=findPlace(z,500);return '<div class="row" style="justify-content:space-between;margin-top:8px"><div><b>'+(i+1)+'. '+esc(pl?pname(pl):z.lat.toFixed(3)+', '+z.lng.toFixed(3))+'</b><div class="mut">'+z.s+' arrêt(s) · '+z.v+' signalement(s) VTC</div></div><button class="btn s" onclick="goTo('+z.lat+','+z.lng+')">Voir</button></div>'}).join('')+'</div>'}
 
+const FOLD={};let SHOW_ALL_STOPS=false;
+const fold=(id,title,body)=>'<details class="card"'+(FOLD[id]?' open':'')+' ontoggle="FOLD[\''+id+'\']=this.open"><summary><b>'+title+'</b></summary><div style="margin-top:8px">'+body+'</div></details>';
+window.toggleStops=()=>{SHOW_ALL_STOPS=!SHOW_ALL_STOPS;render()};
 function reliabilityCard(){
- return '<div class="card"><b>🔋 Suivi fiable écran éteint</b><div class="mut" style="margin:4px 0 8px">Pour que le suivi continue en arrière-plan, vérifiez ces réglages (une seule fois) :</div>'+
+ return fold('rel','🔋 Suivi fiable écran éteint','<div class="mut" style="margin:4px 0 8px">Pour que le suivi continue en arrière-plan, vérifiez ces réglages (une seule fois) :</div>'+
  '<div class="mut" style="line-height:1.5">1. Localisation : <b>Toujours autoriser</b> + position précise<br>2. Batterie : <b>Sans restriction</b> (ou « Autoriser l\'activité en arrière-plan »)<br>3. Notifications : autorisées (la notification « Suivi actif » doit rester affichée)<br>4. Oppo / Realme / Xiaomi / Tecno : activer aussi <b>Démarrage automatique</b> et verrouiller l\'appli dans les applis récentes (cadenas)</div>'+
- '<div class="row" style="margin-top:8px"><button class="btn s" onclick="openSys()">Ouvrir les réglages de l\'appli</button></div></div>'}
+ '<div class="row" style="margin-top:8px"><button class="btn s" onclick="openSys()">Ouvrir les réglages de l\'appli</button></div>')}
 window.openSys=async()=>{try{await BG.openSettings()}catch(e){toast('Ouvrez : Réglages → Applications → Trace Me.')}};
 
 function render(){
@@ -347,10 +359,10 @@ function render(){
   (native&&!viewing?reliabilityCard():'');
  }
  if(currentTab==='stops'){
-  const st=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).slice().reverse();
+  const stAll=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).slice().sort((a,b)=>b.start-a.start),st=SHOW_ALL_STOPS?stAll:stAll.slice(0,1);
   el.innerHTML=periodBar()+(window.__all=D.stops.slice().sort((a,b)=>a.start-b.start),'')+(st.length?st.map(s=>{const p=D.places.find(x=>x.id===s.placeId)||{};
    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc((p.icon||'📍')+' '+(s.name||'Arrêt'))+'</b>'+safetyTag(p)+'</div>'+(p.note?'<div class="mut">📝 '+esc(p.note)+'</div>':'')+'<div class="mut">'+fmtDT(s.start)+' · '+fmtDur(s.end-s.start)+'</div>'+tripLine(s)+
-   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="rtFromStop(\''+s.id+'\')">🧭 Itinéraire</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join(''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
+   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="rtFromStop(\''+s.id+'\')">🧭 Itinéraire</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join('')+(stAll.length>1?'<div class="row"><button class="btn s" onclick="toggleStops()">'+(SHOW_ALL_STOPS?'Masquer les autres':'Voir les autres ('+(stAll.length-1)+')')+'</button></div>':''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
  }
  if(currentTab==='stats'){
   const s=stats();
@@ -438,7 +450,7 @@ function fbInit(){
    try{const s=await fbDb.ref('admins/'+u.uid).get();IS_ADMIN=s.val()===true}catch(e){}
    updateNav();
    if(IS_ADMIN)listenTeam();
-   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();
+   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();v53Login();
    await pushProfile();cloudTick(true);render();
   });
   setInterval(()=>cloudTick(false),60000);
@@ -476,7 +488,7 @@ function listenMyViews(){viewsRef=fbDb.ref('views/'+ME.uid).limitToLast(10);view
 async function pushProfile(){
  if(!ME||!fbDb||viewing)return;
  const share=D.share!==false,st=todayStats();
- try{await fbDb.ref('profiles/'+ME.uid).update({email:ME.email,name:myName(),lastSeen:TS(),tracking:!!(tracking&&!paused),share,cmdOk:!!D.cmdOk,ver:APP_VERSION,stats:{m:st.m,stops:st.stops,t:Date.now()}})}catch(e){}
+ try{await fbDb.ref('profiles/'+ME.uid).update({email:ME.email,name:myName(),lastSeen:TS(),tracking:!!(tracking&&!paused),share,cmdOk:!!D.cmdOk,ver:APP_VERSION,badges:badgeLevels(),tot:badgeTotals(),stats:{m:st.m,stops:st.stops,t:Date.now()}})}catch(e){}
 }
 function pushLive(p,force){
  if(!ME||!fbDb||viewing||D.share===false||(!force&&Date.now()-lastLive<15000))return;lastLive=Date.now();
@@ -540,8 +552,7 @@ function acctPanel(){
  if(!FB_OK)return '<div class="card"><b>👤 Comptes non configurés</b><div class="mut" style="margin-top:6px;line-height:1.5">L\'application fonctionne en local. Pour activer les comptes et le suivi : renseignez le fichier <b>firebase-config.js</b> sur GitHub.</div></div>';
  if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard()+autoCard()+updateCard();
  const G=Object.entries(GRANTS),Z=Object.entries(MYZONES);
- return '<div class="card"><div class="row" style="justify-content:space-between"><b>👤 '+esc(myName())+'</b><span class="tag '+(IS_ADMIN?'t-ok':'t-na')+'">'+(IS_ADMIN?'Administrateur':'Utilisateur')+'</span></div><div class="mut">'+esc(ME.email||'')+'</div>'+
-  '<div class="mut" style="margin-top:6px;word-break:break-all">Identifiant : '+esc(ME.uid)+'</div></div>'+sosCard()+
+ return '<div class="card"><b>👤 '+esc(myName())+'</b><div class="mut">'+esc(ME.email||'')+'</div></div>'+sosCard()+fold('inv','🔗 Inviter'+(UPD?' · 🆕':''),
   '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.share!==false?'checked':'')+' onchange="setShare(this.checked)" style="margin-top:3px"><span><b>Partage actif</b><br><span class="mut">'+(D.share!==false?'👁 Vos trajets, arrêts, lieux et position en direct sont visibles par l\'administrateur et par les personnes que vous avez autorisées.':'🔒 Partage désactivé : rien n\'est envoyé, personne ne vous voit.')+'</span></span></label>'+
   '<div class="mut" style="margin-top:8px">'+(D.lastSync?'Dernière synchronisation : '+fmtDT(D.lastSync):'Pas encore synchronisé')+(syncMsg?'<br>'+esc(syncMsg):'')+'</div>'+
   '<div class="row" style="margin-top:8px"><button class="btn s" onclick="syncNow()">Synchroniser</button><button class="btn s" onclick="logout()">Se déconnecter</button></div></div>'+
@@ -549,7 +560,7 @@ function acctPanel(){
   (myInvite&&myInvite.exp>Date.now()?'<div class="big" style="letter-spacing:3px">'+fmtCode(myInvite.code)+'</div><div class="mut">Valable jusqu\'à '+fmtDT(myInvite.exp)+'</div><div class="row" style="margin-top:8px"><button class="btn" onclick="shareInvite()">Envoyer le code</button><button class="btn s" onclick="cancelInvite()">Annuler</button></div>':'<button class="btn" onclick="makeInvite()">Générer un code</button>')+'</div>'+
   '<div class="card"><b>👥 Personnes qui me suivent</b>'+(G.length?G.map(([u,g])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(g.name||'Suiveur')+'<div class="mut">depuis '+(g.t?fmtDT(g.t):'')+'</div></div><button class="btn s" onclick="revoke(\''+u+'\')">Retirer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Personne pour le moment'+(IS_ADMIN?' (hors administrateur)':'')+'.</div>')+'</div>'+
   '<div class="card"><b>📍 Zones d\'alerte sur mon téléphone</b>'+(Z.length?Z.map(([id,z])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(z.name)+'<div class="mut">'+(z.r||150)+' m · ajoutée par '+esc(z.by||'?')+'</div></div><button class="btn s" onclick="delZone(\''+ME.uid+'\',\''+id+'\')">Supprimer</button></div>').join('')+'<div class="mut" style="margin-top:6px">Vos suiveurs sont informés quand vous entrez dans ces zones ou en sortez.</div>':'<div class="mut" style="margin-top:6px">Aucune zone.</div>')+'</div>'+
-  '<div class="card"><b>🔎 Consultations de mon compte</b>'+(MYVIEWS.length?MYVIEWS.map(v=>'<div class="mut" style="margin-top:6px">'+esc(v.name||'Utilisateur')+' · '+fmtDT(v.t)+'</div>').join(''):'<div class="mut" style="margin-top:6px">Aucune consultation pour le moment.</div>')+'</div>'+autoCard()+v5Cards()+updateCard()}
+  '<div class="card"><b>🔎 Consultations de mon compte</b>'+(MYVIEWS.length?MYVIEWS.map(v=>'<div class="mut" style="margin-top:6px">'+esc(v.name||'Utilisateur')+' · '+fmtDT(v.t)+'</div>').join(''):'<div class="mut" style="margin-top:6px">Aucune consultation pour le moment.</div>')+'</div>'+autoCard()+v5Cards()+updateCard())}
 function sosCard(){return '<div class="card"><b>🆘 Alerte SOS</b><div class="mut" style="margin:4px 0 8px">Envoie votre position à vos suiveurs et ouvre le partage (WhatsApp, SMS…) pour prévenir quelqu\'un.</div><button class="btn r" onclick="sendSOS()">🆘 Envoyer un SOS</button></div>'}
 
 /* ----- onglet Équipe (administrateur) ----- */
@@ -563,7 +574,7 @@ function teamPanel(){
  return '<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+on+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div>'+evCard()+
   L.map(p=>{const live=p.tracking&&Date.now()-(p.lastSeen||0)<180000,st=p.stats&&p.stats.t&&Date.now()-p.stats.t<86400000?p.stats:null,lv=p.live&&p.share!==false;
    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':'#8fa6d6')+'"></span>'+(live?'En route':(p.lastSeen?ago(p.lastSeen):'jamais vu'))+'</span></div>'+
-   '<div class="mut">'+esc(p.email||'')+'</div>'+
+   '<div class="mut">'+esc(p.email||'')+'</div>'+badgeTags(p)+
    '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
    '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+'</div></div>'}).join('')+codeCard}
 function clearTeam(){if(teamLayer){teamLayer.clearLayers()}}
@@ -672,7 +683,7 @@ window.exportFile=async kind=>{
   else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
  }catch(e){toast('Export impossible : '+esc(e.message||e))}};
 /* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
-const APP_VERSION='5.1.0';
+const APP_VERSION='5.3.0';
 const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
 const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
 const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
@@ -746,9 +757,9 @@ function autoCard(){
 function standbyCard(){
  if(!native||!D.auto||viewing||tracking)return '';
  const on=autoW!=null;
- return '<div class="card"><b>🤖 Veille automatique : '+(on?'active':(autoSusp?'suspendue':'en cours de démarrage'))+'</b><div class="mut" style="margin-top:4px">'+
+ return fold('sb','🤖 Veille automatique : '+(on?'active':(autoSusp?'suspendue':'en cours de démarrage')),'<div class="mut" style="margin-top:4px">'+
   (on?(sbInfo?'Dernière position reçue il y a '+(Date.now()-sbInfo.t<60000?'moins d\'1 min':fmtDur(Date.now()-sbInfo.t))+' · écart à la référence : '+sbInfo.d+' m (démarrage à '+AUTO_START_M+' m).':'En attente de la première position… Marchez quelques dizaines de mètres.'):(autoSusp?'Vous avez arrêté le suivi vous-même.':'Vérifiez que la localisation est sur « Toujours autoriser ».'))+'</div>'+
-  (on?'':'<div class="row" style="margin-top:8px"><button class="btn s" onclick="retryStandby()">'+(autoSusp?'Réactiver la veille':'Relancer la veille')+'</button></div>')+'</div>'}
+  (on?'':'<div class="row" style="margin-top:8px"><button class="btn s" onclick="retryStandby()">'+(autoSusp?'Réactiver la veille':'Relancer la veille')+'</button></div>'))}
 
 /* ----- 2b. commandes à distance (uniquement si la personne les autorise) ----- */
 let cmdRef=null,ringTimer=null,actx=null,aiv=null;
@@ -788,7 +799,7 @@ try{READ=JSON.parse(lsGet('tm_read','{}'))||{}}catch(e){READ={}}
 const unreadN=()=>Object.entries(INBOX).filter(([u,e])=>e&&e.t>(READ[u]||0)).length;
 function updBadge(){const n=document.getElementById('navChat');if(!n)return;n.style.display=ME?'':'none';const k=unreadN();n.textContent=k?'Chat ●'+k:'Chat'}
 function markRead(u){const e=INBOX[u];let t=(e&&e.t)||0;CHATMSGS.forEach(m=>{if(m.from===u&&(m.t||0)>t)t=m.t});if(t>(READ[u]||0)){READ[u]=t;lsSet('tm_read',JSON.stringify(READ));updBadge()}}
-function chatName(u){return (TEAM[u]&&(TEAM[u].name||TEAM[u].email))||(FOLLOW[u]&&FOLLOW[u].name)||(STAFF[u]&&STAFF[u].name)||(GRANTS[u]&&GRANTS[u].name)||(INBOX[u]&&INBOX[u].name)||'Contact'}
+function chatName(u){return (TEAM[u]&&(TEAM[u].name||TEAM[u].email))||(FOLLOW[u]&&FOLLOW[u].name)||(STAFF[u]&&STAFF[u].name)||(GRANTS[u]&&GRANTS[u].name)||(INBOX[u]&&INBOX[u].name)||(CONTS[u]&&CONTS[u].name)||'Contact'}
 function listenChat(){
  inboxRef=fbDb.ref('inbox/'+ME.uid);
  inboxRef.on('value',s=>{INBOX=s.val()||{};let mx=seenInbox;
@@ -823,7 +834,7 @@ function chatPanel(){
   '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="chin" type="text" maxlength="500" placeholder="Votre message…" style="flex:1;min-width:0;font-size:16px" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" onclick="sendMsg()">Envoyer</button></div>'+
   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="sendPos()">📍 Envoyer ma position</button></div>';
  const map_={};const add=(u,n)=>{if(u&&u!==ME.uid&&!map_[u])map_[u]={uid:u,name:n||'Contact'}};
- Object.entries(STAFF).forEach(([u,s])=>add(u,s.name));Object.entries(FOLLOW).forEach(([u,f])=>add(u,f.name));Object.entries(GRANTS).forEach(([u,g])=>add(u,g.name));Object.entries(INBOX).forEach(([u,e])=>add(u,e&&e.name));
+ Object.entries(STAFF).forEach(([u,s])=>add(u,s.name));Object.entries(FOLLOW).forEach(([u,f])=>add(u,f.name));Object.entries(GRANTS).forEach(([u,g])=>add(u,g.name));Object.entries(INBOX).forEach(([u,e])=>add(u,e&&e.name));Object.entries(CONTS).forEach(([u,c])=>add(u,c&&c.name));
  if(IS_ADMIN)Object.entries(TEAM).forEach(([u,p])=>add(u,p.name||p.email));
  CONTACTS=Object.values(map_).sort((a,b)=>((INBOX[b.uid]&&INBOX[b.uid].t)||0)-((INBOX[a.uid]&&INBOX[a.uid].t)||0)||a.name.localeCompare(b.name));
  if(!CONTACTS.length)return '<div class="card"><b>💬 Messages</b><div class="mut" style="margin-top:6px">Aucun contact pour le moment. Les messages sont possibles avec l\'administrateur et avec les personnes liées par un code d\'invitation.</div></div>';
@@ -863,11 +874,11 @@ async function setupPush(){
    PN.addListener('registrationError',()=>{})}
   await PN.register();
  }catch(e){}}
-async function dropToken(){try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
+async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).update({on:false})}catch(e){}try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
 
 /* ----- liaison avec la connexion ----- */
 function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
-function v5Logout(){try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
+function v5Logout(){v53Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
 function v5Cards(){return cmdCard()}
 
 /* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
@@ -947,6 +958,108 @@ async function setupNotifs(){
   const c=document.getElementById('ctl'),h=standbyCard()+(viewing?'':'')+rtCard();
   if(c)c.insertAdjacentHTML('afterend',h);else el.insertAdjacentHTML('beforeend',h)}}
 setupNotifs();
+
+/* ===== v5.2 : badges (distance, lieux visités, assiduité) ===== */
+const BADGES=[
+ {k:'dist',ic:'🛣️',t:'Distance parcourue',u:'km',tiers:[50,200,500,1000,5000],v:t=>t.km},
+ {k:'lieux',ic:'📍',t:'Lieux visités',u:'lieux',tiers:[5,20,50,100,250],v:t=>t.places},
+ {k:'jours',ic:'📅',t:'Jours d\'utilisation',u:'jours',tiers:[3,10,30,90,180],v:t=>t.days},
+ {k:'serie',ic:'🔥',t:'Jours consécutifs',u:'jours',tiers:[3,7,14,30,60],v:t=>t.streak}];
+const TIERS=['Bronze','Argent','Or','Platine','Diamant'],TIER_IC=['🥉','🥈','🥇','🏆','💎'];
+let _bt={key:'',v:null};
+function badgeTotals(){
+ const lastT=D.pts.length?D.pts[D.pts.length-1].t:0,key=D.pts.length+'|'+lastT+'|'+D.stops.length+'|'+D.places.length+'|'+(D.uid||'');
+ if(_bt.key===key&&_bt.v)return _bt.v;
+ let m=0;
+ for(let i=1;i<D.pts.length;i++){const a=D.pts[i-1],b=D.pts[i];if(a.s!==b.s)continue;const d=dist(a,b),dt=b.t-a.t;if(dt>0&&d/(dt/1000)>60)continue;m+=d}
+ const day=t=>Math.floor((t-new Date(t).getTimezoneOffset()*60000)/86400000),S=new Set();
+ D.pts.forEach(p=>S.add(day(p.t)));D.stops.forEach(s=>S.add(day(s.start)));
+ const A=[...S].sort((a,b)=>a-b);let best=A.length?1:0,run=1;
+ for(let i=1;i<A.length;i++){run=A[i]===A[i-1]+1?run+1:1;if(run>best)best=run}
+ const places=new Set(D.stops.map(s=>s.placeId).filter(Boolean)).size;
+ _bt={key,v:{km:Math.round(m/100)/10,places,days:A.length,streak:best}};return _bt.v}
+const badgeLevel=(b,val)=>b.tiers.filter(x=>val>=x).length;
+function badgeLevels(){const t=badgeTotals(),o={};BADGES.forEach(b=>o[b.k]=badgeLevel(b,b.v(t)));return o}
+function badgesCard(title){
+ const t=badgeTotals();
+ return '<div class="card"><b>🏅 '+esc(title||'Mes badges')+'</b>'+BADGES.map(b=>{
+  const v=b.v(t),l=badgeLevel(b,v),nx=b.tiers[l],prev=l?b.tiers[l-1]:0,pct=nx?Math.round((v-prev)/(nx-prev)*100):100;
+  return '<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><span>'+b.ic+' '+b.t+'</span><b>'+(l?TIER_IC[l-1]+' '+TIERS[l-1]:'<span class="mut">Aucun</span>')+'</b></div>'+
+  '<div style="height:8px;border-radius:99px;background:#0a3277;margin:5px 0;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#ffd23f"></div></div>'+
+  '<div class="mut">'+v+' '+b.u+(nx?' · prochain : '+TIER_IC[l]+' '+TIERS[l]+' à '+nx+' '+b.u:' · niveau maximum atteint')+'</div></div>'}).join('')+'</div>'}
+function badgeTags(p){
+ const L=p&&p.badges,t=p&&p.tot;if(!L&&!t)return '';
+ const tags=BADGES.filter(b=>L&&L[b.k]>0).map(b=>'<span class="tag t-na" style="margin:2px 4px 0 0">'+TIER_IC[L[b.k]-1]+' '+b.t.split(' ')[0]+'</span>').join('');
+ return '<div style="margin-top:4px">'+tags+'</div>'+(t?'<div class="mut" style="margin-top:2px">'+t.km+' km · '+t.places+' lieux · '+t.days+' jours d\'utilisation</div>':'')}
+function checkBadges(){
+ if(viewing||!D.pts)return;
+ const L=badgeLevels();
+ if(!D.badgeSeen){D.badgeSeen=L;save();return}
+ BADGES.forEach(b=>{if(L[b.k]>(D.badgeSeen[b.k]||0)){const l=L[b.k];D.badgeSeen[b.k]=l;save();
+  notify('🏅 Nouveau badge !',esc(b.t)+' : '+TIER_IC[l-1]+' '+TIERS[l-1]+' ('+b.v(badgeTotals())+' '+b.u+')',{ev:1})}})}
+setInterval(checkBadges,60000);setTimeout(checkBadges,3000);
+{const _rb=render;
+ render=function(){_rb();const el=document.getElementById('panel');if(!el)return;
+  if(currentTab==='acct'&&!viewing&&el.firstElementChild)el.firstElementChild.insertAdjacentHTML('afterend',badgesCard('Mes badges'));
+  else if(currentTab==='stats'&&!viewing)el.insertAdjacentHTML('afterbegin',badgesCard('Mes badges'));
+  else if(currentTab==='live'&&viewing)el.insertAdjacentHTML('beforeend',badgesCard('Badges de '+((viewing&&viewing.name)||'la personne')))}}
+
+/* ===== v5.3 : personnes connectées, invitations, classement, zones repliables ===== */
+let DIR={},INREQ={},CONTS={},dirRef=null,inreqRef=null,contsRef=null,dirTimer=null,SHOW_ALL_PPL=false,seenInv=+lsGet('tm_invseen',0);
+const myScore=()=>{const t=badgeTotals();return Math.round(t.km*2+t.places*10+t.days*5)};
+const isOn=p=>!!p&&p.on===true&&Date.now()-(p.t||0)<12*60000;
+function dirPing(){
+ if(!ME||!fbDb)return;const r=fbDb.ref('directory/'+ME.uid);
+ if(D.share===false){r.remove().catch(()=>{});return}
+ r.update({name:myName().slice(0,40),score:myScore(),t:TS(),on:true}).catch(()=>{});
+ r.onDisconnect().update({on:false}).catch(()=>{});drawRank()}
+function ppRefresh(){drawRank();if(currentTab==='live'&&!document.activeElement.closest('#panel'))render()}
+function v53Login(){
+ dirRef=fbDb.ref('directory');dirRef.on('value',s=>{DIR=s.val()||{};ppRefresh()},()=>{});
+ inreqRef=fbDb.ref('invreq/'+ME.uid);inreqRef.on('value',s=>{const n=s.val()||{};let mx=seenInv;
+  Object.entries(n).forEach(([u,e])=>{if(e&&e.t>seenInv){notify('🤝 Invitation',esc(e.name||'Quelqu\'un')+' vous invite à échanger.',{ev:1});if(e.t>mx)mx=e.t}});
+  if(mx>seenInv){seenInv=mx;lsSet('tm_invseen',String(mx))}INREQ=n;ppRefresh()},()=>{});
+ contsRef=fbDb.ref('contacts/'+ME.uid);contsRef.on('value',s=>{CONTS=s.val()||{};ppRefresh()},()=>{});
+ dirPing();clearInterval(dirTimer);dirTimer=setInterval(dirPing,120000)}
+function v53Logout(){try{dirRef&&dirRef.off();inreqRef&&inreqRef.off();contsRef&&contsRef.off()}catch(e){}dirRef=inreqRef=contsRef=null;clearInterval(dirTimer);DIR={};INREQ={};CONTS={};drawRank()}
+window.invitePerson=async u=>{
+ try{await fbDb.ref('invreq/'+u+'/'+ME.uid).set({name:myName(),t:TS()});D.sentInv=D.sentInv||{};D.sentInv[u]=Date.now();save();pushNotify({type:'invite',to:u});toast('✉ Invitation envoyée.')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}render()};
+window.acceptInv=async u=>{
+ const e=INREQ[u]||{};
+ try{await fbDb.ref('contacts/'+ME.uid+'/'+u).set({name:(DIR[u]&&DIR[u].name)||e.name||'Contact',t:TS()});
+  await fbDb.ref('contacts/'+u+'/'+ME.uid).set({name:myName(),t:TS()});
+  await fbDb.ref('invreq/'+ME.uid+'/'+u).remove();toast('✅ Invitation acceptée : vous pouvez échanger des messages.')}
+ catch(err){toast('Impossible : '+esc(err.message||err))}};
+window.declineInv=u=>{fbDb.ref('invreq/'+ME.uid+'/'+u).remove().catch(()=>{})};
+window.removeContact=async u=>{if(!confirm('Retirer ce contact ?'))return;
+ try{await fbDb.ref('contacts/'+ME.uid+'/'+u).remove();await fbDb.ref('contacts/'+u+'/'+ME.uid).remove()}catch(e){}};
+window.togglePpl=()=>{SHOW_ALL_PPL=!SHOW_ALL_PPL;render()};
+function peopleCard(){
+ if(!ME||viewing||!FB_OK)return '';
+ const all=Object.entries(DIR).filter(([u])=>u!==ME.uid).map(([u,p])=>({uid:u,...p})).sort((a,b)=>(isOn(b)-isOn(a))||((b.score||0)-(a.score||0)));
+ const on=all.filter(isOn),off=all.filter(p=>!isOn(p)),show=SHOW_ALL_PPL?all:on,inc=Object.entries(INREQ);
+ const row=p=>{const c=CONTS[p.uid],sent=D.sentInv&&D.sentInv[p.uid]&&Date.now()-D.sentInv[p.uid]<86400000,inv=INREQ[p.uid],o=isOn(p);
+  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+'<div class="mut">'+(p.score||0)+' pts'+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
+  (c?'<button class="btn s" onclick="openChatWith(\''+p.uid+'\')">💬 Message</button>':inv?'<button class="btn" onclick="acceptInv(\''+p.uid+'\')">Accepter</button>':'<button class="btn s" onclick="invitePerson(\''+p.uid+'\')">'+(sent?'Invitation envoyée ✓':'✉ Inviter')+'</button>')+'</div></div>'};
+ return '<div class="card"><b>👥 Personnes sur l\'application</b> <span class="mut">· '+(on.length+1)+' connectée(s)</span>'+
+  (inc.length?'<div style="margin-top:8px;padding:8px;border:1px solid #ffd23f;border-radius:10px"><b>🤝 Invitations reçues</b>'+inc.map(([u,e])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><span>'+esc((DIR[u]&&DIR[u].name)||e.name||'?')+'</span><span><button class="btn" onclick="acceptInv(\''+u+'\')">Accepter</button> <button class="btn s" onclick="declineInv(\''+u+'\')">Refuser</button></span></div>').join('')+'</div>':'')+
+  (show.length?show.map(row).join(''):'<div class="mut" style="margin-top:6px">Personne d\'autre n\'est connecté pour le moment.</div>')+
+  (off.length&&!SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Voir les autres ('+off.length+')</button></div>':'')+(SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Masquer les autres</button></div>':'')+
+  '<div class="mut" style="margin-top:8px;line-height:1.4">Une invitation acceptée permet seulement d\'échanger des messages. Pour suivre quelqu\'un, il faut son code d\'invitation (onglet Suivis). Score = km×2 + lieux×10 + jours d\'utilisation×5.</div></div>'}
+function drawRank(){
+ let r=document.getElementById('rank');if(!r)return;
+ if(!ME||!FB_OK){r.style.display='none';return}
+ const L=Object.entries(DIR).filter(([u,p])=>u!==ME.uid&&isOn(p)).map(([u,p])=>({n:p.name||'?',s:p.score||0,me:0}));
+ if(D.share!==false)L.push({n:myName(),s:myScore(),me:1});
+ L.sort((a,b)=>b.s-a.s);
+ if(!L.length){r.style.display='none';return}
+ const mp=document.getElementById('map');r.style.top=(mp.offsetTop+78)+'px';r.style.maxHeight=Math.max(60,mp.offsetHeight-90)+'px';r.style.display='block';
+ r.innerHTML=L.slice(0,12).map((x,i)=>'<div class="rk'+(x.me?' me':'')+'"><b>'+(i<3?['🥇','🥈','🥉'][i]:(i+1)+'.')+'</b> '+esc(x.n.split(' ')[0])+' <span>'+x.s+'</span></div>').join('')}
+{const _r53=render;
+ render=function(){_r53();const el=document.getElementById('panel');if(!el)return;
+  if(currentTab==='live'&&!viewing)el.insertAdjacentHTML('beforeend',peopleCard());drawRank()}}
+window.addEventListener('resize',()=>setTimeout(drawRank,200));
 
 fbInit();
 
