@@ -1,1 +1,1 @@
-Notifications écran éteint renforcées, test de notification, lien d'installation
+Moins de faux déplacements à l'arrêt (anti-dérive GPS), démarrage automatique plus fiable

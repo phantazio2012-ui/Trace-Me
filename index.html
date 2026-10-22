@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='5.6.0';
+window.__BV='5.6.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -115,8 +115,8 @@ window.addEventListener('unhandledrejection',function(e){showErr('Promesse : '+(
 /* ===== Paramètres ===== */
 const STOP_MS = 60000;      // arrêt = 1 minute
 const STOP_R = 40;          // rayon (m) pour considérer qu'on est à l'arrêt
-const MIN_STEP = 10;        // distance mini (m) entre 2 points enregistrés
-const MAX_ACC = 60;         // précision GPS max acceptée (m)
+const MIN_STEP = 15;        // distance mini (m) entre 2 points enregistrés
+const MAX_ACC = 40;         // précision GPS max acceptée (m)
 const PLACE_R = 100;        // rayon (m) pour reconnaître un même lieu
 const NEAR_R = 200;         // rayon (m) d'alerte à l'approche d'un lieu connu
 const VTC_R = 400, VTC_H = 2; // zone (m) et durée (h) de validité d'un signalement VTC
@@ -203,13 +203,19 @@ async function stopTrack(manual){
  closeStop();anchor=null;setSt('Suivi arrêté');save();render();draw();
  if(window.cloudTick)cloudTick(true);
 }
+let farHits=0;
 async function onPos(loc){
  if(paused||!loc||loc.accuracy>MAX_ACC)return;
  const p={t:loc.time||Date.now(),lat:loc.latitude,lng:loc.longitude,acc:Math.round(loc.accuracy),s:D.sess};
  lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);
- if(!last||dist(last,p)>=MIN_STEP){D.pts.push({t:p.t,lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6),s:p.s});last=p;save();}
+ // anti-dérive : à l'arrêt le GPS « bouge » tout seul de quelques dizaines de mètres. Tant qu'on reste dans le rayon d'arrêt
+ // (au moins 1,5 × l'imprécision du point), on n'enregistre rien et on n'ajoute aucune distance.
+ const R=Math.max(STOP_R+10,p.acc*2),dA=anchor?dist(anchor,p):0,far=!!anchor&&dA>R;
+ farHits=far?farHits+1:0;
+ const still=!!anchor&&(!far||(farHits<2&&dA<3*R)); // il faut 2 points consécutifs hors du rayon pour considérer qu'on repart
+ if(!still&&(!last||dist(last,p)>=Math.max(MIN_STEP,p.acc*0.7))){D.pts.push({t:p.t,lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6),s:p.s});last=p;save();}
  if(!anchor){anchor={lat:p.lat,lng:p.lng,t:p.t}}
- else if(dist(anchor,p)<=STOP_R){ if(curStop)curStop.end=p.t }
+ else if(still){ if(curStop)curStop.end=p.t }
  else{
   // on repart : si on est resté >= 1 min sans que l'arrêt ait été créé (app en veille), on le crée a posteriori
   if(!curStop&&p.t-anchor.t>=STOP_MS)await openStop(anchor,p.t,false);
@@ -756,7 +762,7 @@ if(native){setTimeout(()=>checkUpdate(false),5000);setInterval(()=>checkUpdate(f
    Un seul suivi léger reste actif en permanence tant que l'option est cochée : le service Android
    n'est jamais arrêté, donc le suivi complet peut démarrer même écran éteint (Android interdit
    de relancer un service depuis l'arrière-plan). */
-let autoW=null,sbAnchor=null,sbInfo=null,autoRun=false,autoSusp=false,autoStopping=false,autoBusy=false;
+let sbHits=0,autoW=null,sbAnchor=null,sbInfo=null,autoRun=false,autoSusp=false,autoStopping=false,autoBusy=false;
 async function enterStandby(){
  if(!native||!BG||!D.auto||autoW!=null||autoSusp||viewing)return;
  try{
@@ -765,12 +771,13 @@ async function enterStandby(){
    if(err){if(err.code==='NOT_AUTHORIZED'){setSt('Veille : localisation non autorisée')}return}
    if(!loc||autoSusp)return;
    if(tracking){sbAnchor=null;return}
-   if(loc.accuracy>100)return;
+   if(loc.accuracy>50){sbHits=0;return}
    const p={lat:loc.latitude,lng:loc.longitude,t:Date.now()};
    sbInfo={t:Date.now(),acc:Math.round(loc.accuracy||0),d:0};
    if(!sbAnchor){sbAnchor=p;return}
    const d=dist(sbAnchor,p),sp=(loc.speed!=null&&loc.speed>=0)?loc.speed:0;sbInfo.d=Math.round(d);
-   if(d>=AUTO_START_M||(sp>=2.5&&d>=40)){autoStart();return}
+   const need=Math.max(AUTO_START_M,loc.accuracy*2),fast=sp>=2.5&&d>=60&&loc.accuracy<=30;
+   if(d>=need||fast){sbHits++;if(sbHits>=2||fast){sbHits=0;autoStart();return}}else sbHits=0
    if(p.t-sbAnchor.t>5*60000)sbAnchor=p;
    if(currentTab==='live'&&!document.activeElement.closest('#panel'))render()});
   setSt('Veille automatique');
