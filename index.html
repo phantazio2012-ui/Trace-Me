@@ -2,6 +2,27 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>
+/* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
+window.__BV='5.5.0';
+(function(){
+ var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
+ function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
+ function vn(s){return String(s).split('.').map(Number)}
+ function newer(a,b){var x=vn(a),y=vn(b);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+ try{
+  var C=window.Capacitor,nat=!!(C&&C.isNativePlatform&&C.isNativePlatform()),isOta=location.pathname.indexOf('_capacitor_file_')>=0;
+  if(isOta){if(!nat){clr();location.replace('/index.html?ota=0')}return}
+  if(!nat||/[?&]ota=0/.test(location.search))return;
+  var u=L.getItem('tm_ota_url'),v=L.getItem('tm_ota_ver'),b=+(L.getItem('tm_ota_boot')||0);
+  if(!u||!v)return;
+  if(!newer(v,window.__BV)||b>=3){clr();return}
+  L.setItem('tm_ota_boot',String(b+1));
+  var x=new XMLHttpRequest();x.open('GET',u,false);x.send();
+  if(x.status===200&&x.responseText.length>5000&&x.responseText.indexOf("__BV='"+v+"'")>0){window.__HALT=1;location.replace(u)}else clr();
+ }catch(e){}
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b3d91">
 <title>Trace Me</title>
@@ -85,12 +106,12 @@ nav button{font-size:11px!important;padding:13px 1px!important}
 <script src="lib/firebase-auth-compat.js" onerror="void 0"></script>
 <script src="lib/firebase-database-compat.js" onerror="void 0"></script>
 <script src="lib/leaflet.js" onerror="document.title='leaflet manquant'"></script>
-<script>
+<script>if(window.__HALT)throw new Error('halt');
 function showErr(m){try{var p=document.getElementById('panel');p.innerHTML='<div class="card" style="border-color:#ff5c5c"><b>Erreur</b><br>'+String(m).replace(/</g,'&lt;')+'</div>'+p.innerHTML}catch(e){}}
 window.addEventListener('error',function(e){showErr((e.message||'erreur')+' (ligne '+e.lineno+')')});
 window.addEventListener('unhandledrejection',function(e){showErr('Promesse : '+((e.reason&&e.reason.message)||e.reason))});
 </script>
-<script>
+<script>if(window.__HALT)throw new Error('halt');
 /* ===== Paramètres ===== */
 const STOP_MS = 60000;      // arrêt = 1 minute
 const STOP_R = 40;          // rayon (m) pour considérer qu'on est à l'arrêt
@@ -683,7 +704,7 @@ window.exportFile=async kind=>{
   else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
  }catch(e){toast('Export impossible : '+esc(e.message||e))}};
 /* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
-const APP_VERSION='5.4.0';
+const APP_VERSION=window.__BV;
 const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
 const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
 const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
@@ -706,14 +727,25 @@ async function checkUpdate(manual){
  }catch(e){if(manual)toast('Vérification impossible : '+esc(e.message||e))}}
 window.checkUpdate=checkUpdate;
 window.installUpdate=async()=>{
- if(!UPD||!UP||updBusy)return;
+ if(!UPD||updBusy)return;
  if(tracking&&!confirm('Le suivi va redémarrer quelques secondes. Continuer ?'))return;
  updBusy=true;toast('Téléchargement de la mise à jour…');
- try{const b=await UP.download({url:UPD.url,version:UPD.version});toast('Installation…');await UP.set({id:b.id})}
- catch(e){updBusy=false;let d='';
-  try{const r=await fetch(UPD.url,{cache:'no-store'});const bl=await r.blob();d='\nTest réseau : HTTP '+r.status+', '+bl.size+' octets'}catch(e2){d='\nTest réseau : '+(e2.message||e2)}
-  UPDERR=(e.message||String(e))+' | code='+(e.code||'')+' | '+(()=>{try{return JSON.stringify(e)}catch(_){return ''}})()+d;
-  toast('Mise à jour impossible (détails dans Compte → Mise à jour)');if(currentTab==='acct')render()}};
+ try{await otaPrepare(UPD,true);toast('Installation…');setTimeout(()=>location.reload(),600)}
+ catch(e){updBusy=false;UPDERR=String(e.message||e);toast('Mise à jour impossible : '+esc(UPDERR));if(currentTab==='acct')render()}};
+async function otaPrepare(j,apply){
+ const C=window.Capacitor;
+ if(!native||!FS||!C||!C.convertFileSrc)throw new Error('Mise à jour disponible dans l\'application Android uniquement.');
+ const url=j.app||(SITE+'/update/app.html');
+ const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('Téléchargement : HTTP '+r.status);
+ const t=await r.text();
+ if(t.length<5000||t.indexOf("__BV='"+j.version+"'")<0)throw new Error('Fichier de mise à jour incorrect (version attendue '+j.version+').');
+ const p=apply?'ota/index.html':'ota/test.html';
+ await FS.writeFile({path:p,data:t,directory:'DATA',encoding:'utf8',recursive:true});
+ const u=await FS.getUri({path:p,directory:'DATA'}),web=C.convertFileSrc(u.uri);
+ const chk=await fetch(web,{cache:'no-store'});if(!chk.ok)throw new Error('Lecture du fichier enregistré impossible : HTTP '+chk.status);
+ const back=await chk.text();if(back.length!==t.length)throw new Error('Fichier enregistré incomplet.');
+ if(apply){lsSet('tm_ota_url',web);lsSet('tm_ota_ver',j.version);lsSet('tm_ota_boot','0')}
+ return web}
 let UPDERR='';
 function updateCard(){
  return '<div class="card"><b>🔄 Mise à jour</b><div class="mut" style="margin:4px 0 8px">Version installée : <b>'+APP_VERSION+'</b></div>'+
@@ -1114,18 +1146,14 @@ function adminButtons(u){
  return (BLK[u]===true?'<button class="btn s" onclick="setBlocked(\''+u+'\',false)">✅ Débloquer</button>':'<button class="btn s" onclick="setBlocked(\''+u+'\',true)">🚫 Bloquer</button>')+'<button class="btn s" onclick="deleteUser(\''+u+'\')">🗑 Supprimer</button>'}
 function broadcastCard(){return IS_ADMIN?'<div class="card"><b>📣 Message à tous</b><div class="mut" style="margin:4px 0 8px">Envoie un message à tous les utilisateurs inscrits (chacun le reçoit dans son Chat).</div><button class="btn" onclick="broadcast()">Écrire un message</button></div>':''}
 window.testUpdate=async()=>{
- if(!UP){toast('Disponible dans l\'application Android.');return}
  UPDERR='Test en cours…';render();
- let pv='';try{pv=JSON.stringify(await UP.getPluginVersion())}catch(e){pv='?'}
- const url=SITE+'/update/bundle.zip';let d='';
- try{const r=await fetch(url,{cache:'no-store'});const bl=await r.blob();d='Réseau (WebView) : HTTP '+r.status+', '+bl.size+' octets'}catch(e){d='Réseau (WebView) : '+(e.message||e)}
- try{const b=await UP.download({url,version:'test-'+Date.now()});d+='\nTéléchargement natif : OK';try{await UP.delete({id:b.id})}catch(e){}}
- catch(e){d+='\nTéléchargement natif : ÉCHEC — '+(e.message||'')+' '+(()=>{try{return JSON.stringify(e)}catch(_){return ''}})()}
- UPDERR='Plugin '+pv+'\n'+d;render()};
+ try{const j=await (await fetch(SITE+'/update/version.json?'+Date.now(),{cache:'no-store'})).json();const w=await otaPrepare(j,false);UPDERR='✅ Test réussi : téléchargement, enregistrement et lecture OK ('+j.version+').'}
+ catch(e){UPDERR='❌ '+String(e.message||e)}
+ render()};
 
 fbInit();
 
-draw();render();
+draw();render();setTimeout(()=>lsSet('tm_ota_boot','0'),4000);
 // reprise automatique si le suivi était actif avant la fermeture de l'app
 if(native&&D.wasTracking)startTrack();
 if(native&&D.auto)enterStandby();

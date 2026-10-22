@@ -102,7 +102,7 @@ os.makedirs('web/update')
 os.makedirs('www/lib', exist_ok=True)
 
 html = open('index.html', encoding='utf-8').read()
-m = re.search(r"APP_VERSION\s*=\s*'([^']+)'", html)
+m = re.search(r"__BV\s*=\s*'([^']+)'", html)
 version = m.group(1) if m else '0.0.0'
 
 cfg = open('firebase-config.js', encoding='utf-8').read() if os.path.exists('firebase-config.js') else 'window.FB_CONFIG={};'
@@ -125,8 +125,10 @@ with zipfile.ZipFile('web/update/bundle.zip', 'w', zipfile.ZIP_DEFLATED) as z:
         for f in files:
             full = os.path.join(root, f)
             z.write(full, os.path.relpath(full, 'www'))
+app = html.replace('href="lib/', 'href="/lib/').replace('src="lib/', 'src="/lib/').replace('src="firebase-config.js"', 'src="/firebase-config.js"')
+open('web/update/app.html', 'w', encoding='utf-8').write(app)
 note = open('update-note.txt', encoding='utf-8').read().strip() if os.path.exists('update-note.txt') else ''
-json.dump({'version': version, 'url': site + '/update/bundle.zip', 'note': note}, open('web/update/version.json', 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump({'version': version, 'url': site + '/update/bundle.zip', 'app': site + '/update/app.html', 'note': note}, open('web/update/version.json', 'w', encoding='utf-8'), ensure_ascii=False)
 
 # --- version web (bibliothèques depuis des CDN)
 w = html
