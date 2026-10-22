@@ -1,1 +1,1 @@
-Mise à jour réparée (nouveau système) + administrateur : bloquer, supprimer, message à tous
+Notifications écran éteint renforcées, test de notification, lien d'installation

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='5.5.0';
+window.__BV='5.6.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -913,9 +913,9 @@ async function setupPush(){
 async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).update({on:false})}catch(e){}try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
 
 /* ----- liaison avec la connexion ----- */
-function v5Login(){listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
+function v5Login(){setTimeout(()=>{if(!D.battAsked)askBattery(false)},8000);listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
 function v5Logout(){v53Logout();v54Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
-function v5Cards(){return cmdCard()}
+function v5Cards(){return cmdCard()+pushCard()}
 
 /* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
 const APP_VER_NOTE='5.1';
@@ -1145,6 +1145,26 @@ function adminButtons(u){
  if(!IS_ADMIN||u===(ME&&ME.uid))return '';
  return (BLK[u]===true?'<button class="btn s" onclick="setBlocked(\''+u+'\',false)">✅ Débloquer</button>':'<button class="btn s" onclick="setBlocked(\''+u+'\',true)">🚫 Bloquer</button>')+'<button class="btn s" onclick="deleteUser(\''+u+'\')">🗑 Supprimer</button>'}
 function broadcastCard(){return IS_ADMIN?'<div class="card"><b>📣 Message à tous</b><div class="mut" style="margin:4px 0 8px">Envoie un message à tous les utilisateurs inscrits (chacun le reçoit dans son Chat).</div><button class="btn" onclick="broadcast()">Écrire un message</button></div>':''}
+function pushCard(){
+ if(!ME)return '';
+ return '<div class="card"><b>🔔 Notifications écran éteint</b><div class="mut" style="margin:4px 0 8px;line-height:1.4">Sonnerie et messages arrivent même appli fermée ou téléphone en veille, si les notifications sont autorisées et la batterie « sans restriction ».</div><div class="row">'+
+  '<button class="btn s" onclick="testPush()">🔔 Tester</button>'+(native&&RING?'<button class="btn s" onclick="askBattery(true)">🔋 Batterie</button>':'')+'</div></div>'+
+  '<div class="card"><b>📲 Installer Trace Me</b><div class="mut" style="margin:4px 0 8px">Envoyez le lien de téléchargement à une personne : elle installe l\'appli seule, puis se met à jour toute seule.</div><button class="btn s" onclick="shareApp()">Envoyer le lien</button></div>'}
+window.testPush=async()=>{
+ if(!PUSH_ON){toast('Notifications push non activées sur ce téléphone (PUSH et SITE_URL dans firebase-config.js, puis nouvel APK).');return}
+ toast('Envoi du test…');
+ try{const j=await adminCall({type:'selftest'});
+  toast(j.tokens?(j.sent?'✅ Test envoyé. Fermez l\'appli : la notification arrive en quelques secondes.':'⚠️ Envoi refusé par Google : réinstallez le dernier APK.'):'⚠️ Aucun téléphone enregistré : acceptez les notifications puis reconnectez-vous.')}
+ catch(e){toast('❌ '+esc(e.message||e))}};
+window.askBattery=async force=>{
+ if(!native||!RING)return;
+ try{const r=await RING.batteryExempt();
+  if(r&&r.ok){if(force)toast('✅ Batterie déjà sans restriction.');D.battAsked=1;save();return}
+  if(force||confirm('Pour recevoir sonneries et messages écran éteint, autorisez Trace Me à fonctionner sans restriction de batterie.\nAutoriser maintenant ?')){D.battAsked=1;save();RING.requestBatteryExempt()}}
+ catch(e){if(force)toast('Mettez à jour l\'APK pour utiliser cette option.')}};
+window.shareApp=async()=>{
+ const url=SITE+'/download/',text='Installez Trace Me : '+url;
+ try{if(SH)await SH.share({title:'Trace Me',text,url});else if(navigator.share)await navigator.share({title:'Trace Me',text,url});else{await navigator.clipboard.writeText(url);toast('Lien copié.')}}catch(e){}};
 window.testUpdate=async()=>{
  UPDERR='Test en cours…';render();
  try{const j=await (await fetch(SITE+'/update/version.json?'+Date.now(),{cache:'no-store'})).json();const w=await otaPrepare(j,false);UPDERR='✅ Test réussi : téléchargement, enregistrement et lecture OK ('+j.version+').'}

@@ -188,6 +188,13 @@ JAVAEOF
 cat > "$JAVA_DIR/RingPlugin.java" <<'JAVAEOF'
 package com.cyrille.traceme;
 
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -206,6 +213,41 @@ public class RingPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         RingHelper.stop(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void batteryExempt(PluginCall call) {
+        boolean ok = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                ok = pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+            }
+        } catch (Exception e) {
+            ok = true;
+        }
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void requestBatteryExempt(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent j = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                j.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(j);
+            } catch (Exception e2) {
+                // ignore
+            }
+        }
         call.resolve();
     }
 }
@@ -329,6 +371,8 @@ if 'TraceMessagingService' not in x:
          '        </service>\n'
          '        <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />\n')
     x=x.replace('</application>',svc+'    </application>',1)
+if 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' not in x:
+    x=x.replace('</manifest>','    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>',1)
 if 'android.permission.VIBRATE' not in x:
     x=x.replace('</manifest>','    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>',1)
 open(p,'w',encoding='utf-8').write(x)

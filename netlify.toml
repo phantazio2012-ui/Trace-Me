@@ -1,14 +1,20 @@
 [build]
   command = "python3 netlify-build.py"
   publish = "web"
- 
+
 [build.environment]
   SECRETS_SCAN_ENABLED = "false"
- 
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
- 
+
+[[headers]]
+  for = "/download/*.apk"
+  [headers.values]
+    Content-Type = "application/vnd.android.package-archive"
+    Cache-Control = "no-cache"
+
 [[headers]]
   for = "/update/*"
   [headers.values]

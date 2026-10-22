@@ -50,6 +50,9 @@ exports.handler = async (event) => {
       if (type === 'chat') data = { type, title: '💬 ' + myName, body: b.pos ? '📍 Position partagée' : String(b.text || '').slice(0, 120), from: me };
       else if (type === 'ring') data = { type, title: '🔔 ' + myName, body: 'fait sonner votre téléphone', from: me };
       else data = { type, title: '▶ ' + myName, body: 'vous demande de démarrer le suivi. Touchez pour ouvrir Trace Me.', from: me };
+    } else if (type === 'selftest') {
+      targets = [me];
+      data = { type, title: '✅ Test Trace Me', body: 'Les notifications fonctionnent sur ce téléphone.', from: me };
     } else if (type === 'invite') {
       const to = String(b.to || '');
       if (!to || to === me || !(await val('invreq/' + to + '/' + me))) return reply(403, { error: 'non autorise' });
@@ -74,11 +77,13 @@ exports.handler = async (event) => {
       return reply(200, { ok: true });
     } else return reply(400, { error: 'type inconnu' });
 
-    let sent = 0;
+    let sent = 0, ntok = 0;
+    const ttl = (type === 'ring' || type === 'start') ? 120000 : 86400000;
     for (const u of targets) {
       const toks = Object.keys((await val('tokens/' + u)) || {});
       if (!toks.length) continue;
-      const res = await admin.messaging().sendEachForMulticast({ tokens: toks, data, android: { priority: 'high', ttl: 120000 } });
+      ntok += toks.length;
+      const res = await admin.messaging().sendEachForMulticast({ tokens: toks, data, android: { priority: 'high', ttl } });
       sent += res.successCount;
       for (let i = 0; i < res.responses.length; i++) {
         const r = res.responses[i];
@@ -87,7 +92,7 @@ exports.handler = async (event) => {
         }
       }
     }
-    return reply(200, { sent });
+    return reply(200, { sent, tokens: ntok });
   } catch (e) {
     return reply(500, { error: String((e && e.message) || e) });
   }
@@ -129,6 +134,22 @@ app = html.replace('href="lib/', 'href="/lib/').replace('src="lib/', 'src="/lib/
 open('web/update/app.html', 'w', encoding='utf-8').write(app)
 note = open('update-note.txt', encoding='utf-8').read().strip() if os.path.exists('update-note.txt') else ''
 json.dump({'version': version, 'url': site + '/update/bundle.zip', 'app': site + '/update/app.html', 'note': note}, open('web/update/version.json', 'w', encoding='utf-8'), ensure_ascii=False)
+
+# --- page de telechargement de l'application (APK publie par GitHub Actions)
+os.makedirs('web/download', exist_ok=True)
+has_apk = os.path.exists('apk/TraceMe.apk')
+if has_apk:
+    shutil.copy('apk/TraceMe.apk', 'web/download/TraceMe.apk')
+size = round(os.path.getsize('apk/TraceMe.apk') / 1048576, 1) if has_apk else 0
+PAGE = '''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Installer Trace Me</title>
+<style>body{margin:0;background:#0b3d91;color:#fff;font-family:system-ui,Segoe UI,Roboto,sans-serif}main{max-width:520px;margin:0 auto;padding:28px 18px}h1{margin:0 0 6px}.c{background:#12408f;border:1px solid #2a5cc0;border-radius:14px;padding:14px 16px;margin:14px 0}a.b{display:block;text-align:center;background:#ffd23f;color:#0b2a66;font-weight:700;font-size:18px;text-decoration:none;padding:16px;border-radius:12px}ol{padding-left:20px;line-height:1.6}.m{color:#b9cdf5;font-size:14px}</style></head><body><main>
+<h1>📍 Trace Me</h1><div class="m">Tracez vos déplacements et suivez uniquement les personnes qui y consentent.</div>
+@@BTN@@
+<div class="c"><b>Installation (Android)</b><ol><li>Touchez « Télécharger » ci-dessus.</li><li>Ouvrez le fichier téléchargé. Si Android le demande, autorisez « Installer des applications inconnues » pour votre navigateur.</li><li>Touchez « Installer ». Si Play Protect affiche un avertissement, choisissez « Installer quand même ».</li><li>Ouvrez Trace Me, créez votre compte et acceptez les autorisations (localisation « Toujours », notifications, batterie sans restriction).</li></ol></div>
+<div class="c"><b>Mises à jour</b><div class="m" style="margin-top:6px">Ensuite, tout se met à jour depuis l'application : Compte → Inviter → Mise à jour → « Installer maintenant ». Pas besoin de revenir ici.</div></div>
+</main></body></html>'''
+btn = ('<div class="c"><a class="b" href="TraceMe.apk" download>⬇ Télécharger Trace Me (APK, %s Mo)</a><div class="m" style="margin-top:8px;text-align:center">Version %s</div></div>' % (size, version)) if has_apk else '<div class="c">Le fichier d\'installation sera disponible dans quelques minutes.</div>'
+open('web/download/index.html', 'w', encoding='utf-8').write(PAGE.replace('@@BTN@@', btn))
 
 # --- version web (bibliothèques depuis des CDN)
 w = html
