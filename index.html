@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='5.7.0';
+window.__BV='5.9.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -43,11 +43,16 @@ details[open].card>summary:after{content:' ▴'}
 header{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
 header h1{font-size:17px;margin:0}
 #st{font-size:12px;color:var(--mut);text-align:right}
-#map{flex:1;min-height:28vh}
-#panel{height:42vh;overflow:auto;padding:12px;background:var(--bg)}
-nav{display:flex;background:var(--bg2)}
-nav button{flex:1;padding:13px 4px;background:none;border:0;color:var(--mut);font-size:13px}
-nav button.on{color:var(--acc);font-weight:700;border-top:2px solid var(--acc)}
+#map{flex:1;min-height:0}
+#panel{position:absolute;left:0;right:60px;bottom:0;max-height:62%;overflow:auto;padding:12px;background:var(--bg);border-radius:16px 0 0 0;z-index:1100;display:none;box-shadow:0 -4px 18px rgba(0,0,0,.45)}
+body.po #panel{display:block}
+nav{position:absolute;right:6px;top:52px;z-index:1200;display:flex;flex-direction:column;gap:6px}
+nav button{width:50px;height:50px;padding:0!important;border-radius:12px;background:rgba(11,42,102,.94);border:1px solid var(--line);color:#fff;font-size:10px!important}
+nav button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset;color:var(--acc)}
+#chrono{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:1050;display:flex;gap:14px;align-items:center;background:rgba(11,42,102,.95);border:1px solid var(--line);border-radius:99px;padding:8px 16px 8px 8px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
+body.po #chrono{display:none}
+#chrono .ci{text-align:center}#chrono .ct{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}#chrono .cv{font-size:16px;font-weight:800}#chrono .cl{font-size:9px;color:var(--mut)}
+#cbtn{width:44px;height:44px;border-radius:50%;border:0;font-size:18px;font-weight:800}#cbtn.go{background:var(--acc);color:#0b2a66}#cbtn.stop{background:var(--bad);color:#fff}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .btn{background:var(--acc);color:#0b2a66;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
 .btn.s{background:transparent;color:var(--txt);border:1px solid var(--line)}
@@ -72,7 +77,6 @@ textarea{background:#0a3277;color:#fff;border:1px solid var(--line);border-radiu
 #auth{display:none;position:fixed;inset:0;z-index:10000;background:var(--bg);overflow:auto;padding:22px 18px;flex-direction:column;gap:10px}
 #auth input[type=text],#auth input[type=email],#auth input[type=password]{width:100%;font-size:16px;padding:12px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-nav button{font-size:11px!important;padding:13px 1px!important}
 #ringov{display:none;position:fixed;inset:0;z-index:20000;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
 #toast{position:fixed;left:10px;right:10px;top:10px;z-index:9999;display:none}
 #toast div{background:#fff;color:#0b2a66;border-radius:12px;padding:12px;box-shadow:0 6px 20px #0006;font-size:14px}
@@ -87,14 +91,15 @@ nav button{font-size:11px!important;padding:13px 1px!important}
   <div id="map"></div>
   <div id="rank"></div>
   <div id="panel"></div>
+  <div id="chrono"></div>
   <nav>
-    <button data-t="live" class="on">Suivi</button>
-    <button data-t="stops">Arrêts</button>
-    <button data-t="stats">Bilan</button>
-    <button data-t="places">Lieux</button>
-    <button data-t="team" id="navTeam" style="display:none">Équipe</button>
-    <button data-t="chat" id="navChat" style="display:none">Chat</button>
-    <button data-t="acct">Compte</button>
+    <button data-t="live"><span style="display:block;font-size:19px;line-height:20px">📍</span>Suivi</button>
+    <button data-t="stops"><span style="display:block;font-size:19px;line-height:20px">🅿️</span>Arrêts</button>
+    <button data-t="stats"><span style="display:block;font-size:19px;line-height:20px">📊</span>Bilan</button>
+    <button data-t="places"><span style="display:block;font-size:19px;line-height:20px">⭐</span>Lieux</button>
+    <button data-t="team" id="navTeam" style="display:none"><span style="display:block;font-size:19px;line-height:20px">👥</span>Équipe</button>
+    <button data-t="chat" id="navChat" style="display:none"><span style="display:block;font-size:19px;line-height:20px">💬</span>Chat</button>
+    <button data-t="acct"><span style="display:block;font-size:19px;line-height:20px">👤</span>Compte</button>
   </nav>
 </div>
 <input type="file" id="rf" accept=".json,application/json" style="display:none">
@@ -115,8 +120,8 @@ window.addEventListener('unhandledrejection',function(e){showErr('Promesse : '+(
 /* ===== Paramètres ===== */
 const STOP_MS = 60000;      // arrêt = 1 minute
 const STOP_R = 40;          // rayon (m) pour considérer qu'on est à l'arrêt
-const MIN_STEP = 15;        // distance mini (m) entre 2 points enregistrés
-const MAX_ACC = 40;         // précision GPS max acceptée (m)
+let MIN_STEP = 15;        // distance mini (m) entre 2 points enregistrés
+let MAX_ACC = 40;         // précision GPS max acceptée (m)
 const PLACE_R = 100;        // rayon (m) pour reconnaître un même lieu
 const NEAR_R = 200;         // rayon (m) d'alerte à l'approche d'un lieu connu
 const VTC_R = 400, VTC_H = 2; // zone (m) et durée (h) de validité d'un signalement VTC
@@ -184,7 +189,7 @@ async function startTrack(){
    watchId=await BG.addWatcher({
      backgroundTitle:'Suivi des déplacements actif',
      backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
-     requestPermissions:true,stale:false,distanceFilter:MIN_STEP
+     requestPermissions:true,stale:false,distanceFilter:(window.GPS_DF?GPS_DF():MIN_STEP)
    },(loc,err)=>{
      if(err){ if(err.code==='NOT_AUTHORIZED'){ if(confirm('L\'application a besoin de la localisation. Ouvrir les réglages ?'))BG.openSettings(); stopTrack(); } else setSt('GPS : '+(err.message||err.code)); return }
      onPos(loc);
@@ -489,7 +494,7 @@ function stopListeners(){
  try{teamRef&&teamRef.off();viewsRef&&viewsRef.off();followRef&&followRef.off();grantsRef&&grantsRef.off();zonesRef&&zonesRef.off();
   Object.values(profRefs).forEach(r=>r.off());Object.values(evRefs).forEach(r=>r.off())}catch(e){}
  v5Logout();teamRef=viewsRef=followRef=grantsRef=zonesRef=null;profRefs={};evRefs={};TEAM={};MYVIEWS=[];FOLLOW={};GRANTS={};MYZONES={};EVLOG=[];zst={};myInvite=null}
-function updateNav(){const n=document.getElementById('navTeam');if(n){n.style.display=ME?'':'none';n.textContent=IS_ADMIN?'Équipe':'Suivis'}}
+function updateNav(){const n=document.getElementById('navTeam');if(n){n.style.display=ME?'':'none';n.innerHTML='<span style="display:block;font-size:19px;line-height:20px">👥</span>'+(IS_ADMIN?'Équipe':'Suivis')}}
 function listenTeam(){teamRef=fbDb.ref('profiles');teamRef.on('value',s=>{TEAM=s.val()||{};Object.keys(TEAM).forEach(attachEvents);drawTeam();if(currentTab==='team'&&!viewing)render()},e=>toast('Équipe : '+esc(e.message)))}
 function listenFollowing(){followRef=fbDb.ref('following/'+ME.uid);followRef.on('value',s=>{FOLLOW=s.val()||{};
  Object.keys(FOLLOW).forEach(attachProfile);
@@ -521,6 +526,7 @@ async function pushProfile(){
 function pushLive(p,force){
  if(!ME||!fbDb||viewing||D.share===false||(!force&&Date.now()-lastLive<15000))return;lastLive=Date.now();
  fbDb.ref('profiles/'+ME.uid+'/live').set({lat:p.lat,lng:p.lng,t:Date.now(),acc:p.acc||0}).catch(()=>{});
+ if(D.mapVisible)fbDb.ref('directory/'+ME.uid+'/pos').set({lat:p.lat,lng:p.lng,t:Date.now()}).catch(()=>{});
 }
 async function syncUp(){
  if(!ME||!fbDb||viewing||syncBusy||D.share===false)return;syncBusy=true;
@@ -578,7 +584,7 @@ window.syncNow=()=>{toast('Synchronisation…');cloudTick(true)};
 /* ----- onglet Compte ----- */
 function acctPanel(){
  if(!FB_OK)return '<div class="card"><b>👤 Comptes non configurés</b><div class="mut" style="margin-top:6px;line-height:1.5">L\'application fonctionne en local. Pour activer les comptes et le suivi : renseignez le fichier <b>firebase-config.js</b> sur GitHub.</div></div>';
- if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard()+autoCard()+updateCard();
+ if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard()+autoCard()+gpsCard()+updateCard();
  const G=Object.entries(GRANTS),Z=Object.entries(MYZONES);
  return '<div class="card"><b>👤 '+esc(myName())+'</b><div class="mut">'+esc(ME.email||'')+'</div></div>'+sosCard()+fold('inv','🔗 Inviter'+(UPD?' · 🆕':''),
   '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.share!==false?'checked':'')+' onchange="setShare(this.checked)" style="margin-top:3px"><span><b>Partage actif</b><br><span class="mut">'+(D.share!==false?'👁 Vos trajets, arrêts, lieux et position en direct sont visibles par l\'administrateur et par les personnes que vous avez autorisées.':'🔒 Partage désactivé : rien n\'est envoyé, personne ne vous voit.')+'</span></span></label>'+
@@ -606,6 +612,7 @@ function teamPanel(){
    '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
    '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position ('+(Date.now()-p.live.t<120000?'en direct':ago(p.live.t))+')</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+adminButtons(p.uid)+'</div></div>'}).join('')+codeCard}
 let TM={},_pt='';
+function badgeIcons(L){return L?BADGES.filter(b=>L[b.k]>0).map(b=>b.ic+TIER_IC[L[b.k]-1]).join(' '):''}
 function clearTeam(){if(teamLayer)teamLayer.clearLayers();TM={}}
 window.fitTeam=()=>{teamFit=false;drawTeam()};
 function drawTeam(){
@@ -614,11 +621,20 @@ function drawTeam(){
  const pts=[],seen={};
  teamList().forEach(p=>{
   if(p.share===false||!p.live||Date.now()-p.live.t>6*3600000)return;
-  const fresh=Date.now()-p.live.t<5*60000,col=(p.tracking&&fresh)?'#2ecc71':(fresh?'#f5b041':'#8fa6d6'),label=esc(p.name||'?')+(fresh?'':' · '+ago(p.live.t)),ll=[p.live.lat,p.live.lng];
+  const fresh=Date.now()-p.live.t<5*60000,col=(p.tracking&&fresh)?'#2ecc71':(fresh?'#f5b041':'#8fa6d6'),ic=badgeIcons(p.badges||(DIR[p.uid]&&DIR[p.uid].badges)),label='<b>'+esc(p.name||'?')+'</b>'+(fresh?'':' · '+ago(p.live.t))+(ic?'<br>'+ic:''),ll=[p.live.lat,p.live.lng];
   seen[p.uid]=1;let m=TM[p.uid];
   if(!m){m=TM[p.uid]=L.circleMarker(ll,{radius:9,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
   else{m.setLatLng(ll);m.setTooltipContent(label)}
   m.setStyle({fillColor:col});pts.push(ll)});
+
+ // personnes qui ont choisi « visible sur la carte » (option de leur compte)
+ Object.entries(DIR).forEach(([u,d])=>{
+  if(u===ME.uid||seen[u]||!d||!d.pos||Date.now()-d.pos.t>30*60000)return;
+  const ll=[d.pos.lat,d.pos.lng],fresh=Date.now()-d.pos.t<5*60000,ic=badgeIcons(d.badges),label='<b>'+esc(d.name||'?')+'</b> · '+(d.score||0)+' pts'+(fresh?'':' · '+ago(d.pos.t))+(ic?'<br>'+ic:'');
+  seen[u]=1;let m=TM[u];
+  if(!m){m=TM[u]=L.circleMarker(ll,{radius:8,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
+  else{m.setLatLng(ll);m.setTooltipContent(label)}
+  m.setStyle({fillColor:'#4da3ff'});pts.push(ll)});
  Object.keys(TM).forEach(u=>{if(!seen[u]){teamLayer.removeLayer(TM[u]);delete TM[u]}});
  if(pts.length&&!teamFit){map.fitBounds(pts,{padding:[40,40],maxZoom:15});teamFit=true}}
 setInterval(()=>{if(ME&&!viewing)drawTeam()},30000);
@@ -851,7 +867,7 @@ const cid=(a,b)=>[a,b].sort().join('_');
 let INBOX={},STAFF={},openChat=null,chatRef=null,CHATMSGS=[],inboxRef=null,staffRef=null,CONTACTS=[],READ={},seenInbox=+lsGet('tm_inseen',Date.now());
 try{READ=JSON.parse(lsGet('tm_read','{}'))||{}}catch(e){READ={}}
 const unreadN=()=>Object.entries(INBOX).filter(([u,e])=>e&&e.t>(READ[u]||0)).length;
-function updBadge(){const n=document.getElementById('navChat');if(!n)return;n.style.display=ME?'':'none';const k=unreadN();n.textContent=k?'Chat ●'+k:'Chat'}
+function updBadge(){const n=document.getElementById('navChat');if(!n)return;n.style.display=ME?'':'none';const k=unreadN();n.innerHTML='<span style="display:block;font-size:19px;line-height:20px">💬</span>'+(k?'Chat ●'+k:'Chat')}
 function markRead(u){const e=INBOX[u];let t=(e&&e.t)||0;CHATMSGS.forEach(m=>{if(m.from===u&&(m.t||0)>t)t=m.t});if(t>(READ[u]||0)){READ[u]=t;lsSet('tm_read',JSON.stringify(READ));updBadge()}}
 function chatName(u){return (TEAM[u]&&(TEAM[u].name||TEAM[u].email))||(FOLLOW[u]&&FOLLOW[u].name)||(STAFF[u]&&STAFF[u].name)||(GRANTS[u]&&GRANTS[u].name)||(INBOX[u]&&INBOX[u].name)||(CONTS[u]&&CONTS[u].name)||'Contact'}
 function listenChat(){
@@ -933,7 +949,9 @@ async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).u
 /* ----- liaison avec la connexion ----- */
 function v5Login(){setTimeout(()=>{if(!D.battAsked)askBattery(false)},8000);listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
 function v5Logout(){v53Logout();v54Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
-function v5Cards(){return cmdCard()+pushCard()}
+window.setMapVisible=v=>{D.mapVisible=!!v;save();if(ME&&fbDb){if(!v)fbDb.ref('directory/'+ME.uid+'/pos').remove().catch(()=>{});else if(last)pushLive(last,true)}render()};
+function visCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.mapVisible?'checked':'')+' onchange="setMapVisible(this.checked)" style="margin-top:3px"><span><b>🌍 Visible sur la carte des utilisateurs</b><br><span class="mut">Si coché, les autres utilisateurs de Trace Me voient votre point et vos badges sur leur carte tant que votre suivi est actif. Décoché par défaut ; vous pouvez le retirer à tout moment.</span></span></label></div>'}
+function v5Cards(){return cmdCard()+visCard()+gpsCard()+pushCard()}
 
 /* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
 const APP_VER_NOTE='5.1';
@@ -1065,7 +1083,7 @@ const isOn=p=>!!p&&p.on===true&&Date.now()-(p.t||0)<12*60000;
 function dirPing(){
  if(!ME||!fbDb)return;const r=fbDb.ref('directory/'+ME.uid);
  if(D.share===false){r.remove().catch(()=>{});return}
- r.update({name:myName().slice(0,40),score:myScore(),t:TS(),on:true}).catch(()=>{});
+ r.update({name:myName().slice(0,40),score:myScore(),badges:badgeLevels(),t:TS(),on:true}).catch(()=>{});
  r.onDisconnect().update({on:false}).catch(()=>{});drawRank()}
 function ppRefresh(){drawRank();if((currentTab==='live'||currentTab==='team')&&!viewing&&!document.activeElement.closest('#panel'))render()}
 function v53Login(){
@@ -1094,8 +1112,8 @@ function peopleCard(){
  const all=Object.entries(DIR).filter(([u])=>u!==ME.uid).map(([u,p])=>({uid:u,...p})).sort((a,b)=>(isOn(b)-isOn(a))||((b.score||0)-(a.score||0)));
  const on=all.filter(isOn),off=all.filter(p=>!isOn(p)),show=SHOW_ALL_PPL?all:on,inc=Object.entries(INREQ);
  const row=p=>{const c=CONTS[p.uid],sent=D.sentInv&&D.sentInv[p.uid]&&Date.now()-D.sentInv[p.uid]<86400000,inv=INREQ[p.uid],o=isOn(p);
-  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+'<div class="mut">'+(p.score||0)+' pts'+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
-  (c?'<button class="btn s" onclick="openChatWith(\''+p.uid+'\')">💬 Message</button>':inv?'<button class="btn" onclick="acceptInv(\''+p.uid+'\')">Accepter</button>':'<button class="btn s" onclick="invitePerson(\''+p.uid+'\')">'+(sent?'Invitation envoyée ✓':'✉ Inviter')+'</button>')+'</div></div>'};
+  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+(badgeIcons(p.badges)?' <span style="font-size:13px">'+badgeIcons(p.badges)+'</span>':'')+'<div class="mut">'+(p.score||0)+' pts'+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
+  (p.pos&&Date.now()-p.pos.t<30*60000?'<button class="btn s" onclick="goTo('+p.pos.lat+','+p.pos.lng+')">📍</button> ':'')+(c?'<button class="btn s" onclick="openChatWith(\''+p.uid+'\')">💬 Message</button>':inv?'<button class="btn" onclick="acceptInv(\''+p.uid+'\')">Accepter</button>':'<button class="btn s" onclick="invitePerson(\''+p.uid+'\')">'+(sent?'Invitation envoyée ✓':'✉ Inviter')+'</button>')+'</div></div>'};
  return '<div class="card"><b>👥 Personnes sur l\'application</b> <span class="mut">· '+(on.length+1)+' connectée(s)</span>'+
   (inc.length?'<div style="margin-top:8px;padding:8px;border:1px solid #ffd23f;border-radius:10px"><b>🤝 Invitations reçues</b>'+inc.map(([u,e])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><span>'+esc((DIR[u]&&DIR[u].name)||e.name||'?')+'</span><span><button class="btn" onclick="acceptInv(\''+u+'\')">Accepter</button> <button class="btn s" onclick="declineInv(\''+u+'\')">Refuser</button></span></div>').join('')+'</div>':'')+
   (show.length?show.map(row).join(''):'<div class="mut" style="margin-top:6px">Personne d\'autre n\'est connecté pour le moment.</div>')+
@@ -1188,6 +1206,45 @@ window.testUpdate=async()=>{
  try{const j=await (await fetch(SITE+'/update/version.json?'+Date.now(),{cache:'no-store'})).json();const w=await otaPrepare(j,false);UPDERR='✅ Test réussi : téléchargement, enregistrement et lecture OK ('+j.version+').'}
  catch(e){UPDERR='❌ '+String(e.message||e)}
  render()};
+
+/* ===== v5.9 : carte plein écran, menu à droite, chrono en bas, précision GPS ===== */
+let PANEL=false,_lt53='live',T0=0,_dCache={t:0,v:0};
+const GPS_MODES={high:{n:'Haute',acc:25,step:8,df:5},normal:{n:'Normale',acc:40,step:15,df:15},eco:{n:'Économie',acc:70,step:30,df:30}};
+function applyGps(){const g=GPS_MODES[D.gps]||GPS_MODES.normal;MIN_STEP=g.step;MAX_ACC=g.acc}
+window.GPS_DF=()=>(GPS_MODES[D.gps]||GPS_MODES.normal).df;
+window.setGps=m=>{if(!GPS_MODES[m])return;D.gps=m;save();applyGps();toast('🎯 Précision GPS : '+GPS_MODES[m].n+(tracking?' (appliquée aussi au prochain démarrage du suivi)':''));render();updChrono()};
+window.cycleGps=()=>{const k=Object.keys(GPS_MODES),i=k.indexOf(D.gps||'normal');setGps(k[(i+1)%k.length])};
+function gpsCard(){const m=D.gps||'normal';
+ return '<div class="card"><b>🎯 Précision du GPS</b><div class="mut" style="margin:4px 0 8px;line-height:1.4">Haute : trace plus fine (points tous les ~8 m, ignore les signaux à plus de 25 m d\'erreur), consomme plus de batterie. Normale : équilibre. Économie : moins de batterie, trace moins détaillée.</div><div class="row">'+
+  Object.keys(GPS_MODES).map(k=>'<button class="btn'+(k===m?'':' s')+'" onclick="setGps(\''+k+'\')">'+GPS_MODES[k].n+'</button>').join('')+'</div></div>'}
+function setPanel(v){PANEL=!!v;document.body.classList.toggle('po',PANEL);setTimeout(()=>{try{map.invalidateSize()}catch(e){}},60)}
+window.closePanel=()=>{setPanel(false);document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'))};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ const t=b.dataset.t;if(PANEL&&currentTab===t){closePanel();return}
+ currentTab=t;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));setPanel(true);render()});
+{const g0=window.goTo;window.goTo=function(){g0.apply(this,arguments);closePanel()}}
+const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function updChrono(){
+ const c=document.getElementById('chrono');if(!c)return;
+ if(tracking&&!T0)T0=Date.now();if(!tracking)T0=0;
+ if(Date.now()-_dCache.t>4000){_dCache={t:Date.now(),v:periodStatsToday()}}
+ const acc=last&&last.acc?'±'+last.acc+' m':'—',mode=(GPS_MODES[D.gps]||GPS_MODES.normal).n;
+ c.innerHTML='<button id="cbtn" class="'+(tracking?'stop':'go')+'" onclick="'+(tracking?'stopTrack()':'startTrack()')+'">'+(tracking?'■':'▶')+'</button>'+
+  '<div class="ci"><div class="ct">'+(viewing?'👁':hms(tracking?Date.now()-T0:0))+'</div><div class="cl">temps de suivi</div></div>'+
+  '<div class="ci"><div class="cv">'+fmtKm(_dCache.v)+'</div><div class="cl">aujourd\'hui</div></div>'+
+  '<div class="ci" onclick="cycleGps()" style="cursor:pointer"><div class="cv" style="font-size:14px">🎯 '+acc+'</div><div class="cl">GPS '+mode+'</div></div>'}
+setInterval(updChrono,1000);
+{const _r59=render;
+ render=function(){
+  if(currentTab!==_lt53){_lt53=currentTab;if(!PANEL)setPanel(true)}
+  if(!PANEL){if(!viewing)drawTeam();else clearTeam();drawRank();updChrono();return}
+  _r59();const el=document.getElementById('panel');
+  if(el)el.insertAdjacentHTML('afterbegin','<div style="position:sticky;top:-12px;z-index:5;background:var(--bg);padding:2px 0 8px;display:flex;justify-content:space-between;align-items:center"><b>'+(({live:'Suivi',stops:'Arrêts',stats:'Bilan',places:'Lieux',team:IS_ADMIN?'Équipe':'Suivis',chat:'Chat',acct:'Compte'})[currentTab]||'')+'</b><button class="btn s" style="padding:6px 12px" onclick="closePanel()">✕ Fermer</button></div>');
+  updChrono()}}
+try{document.querySelector('header small').textContent='v'+APP_VERSION}catch(e){}
+applyGps();setPanel(false);document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
+window.addEventListener('resize',()=>setTimeout(()=>{try{map.invalidateSize()}catch(e){}},200));
+setTimeout(()=>{try{map.invalidateSize()}catch(e){}},500);
 
 fbInit();
 

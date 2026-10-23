@@ -1,1 +1,1 @@
-Carte : tout le monde en direct (administrateur et personnes suivies), statuts connecté / en route
+Carte plein écran, menu à droite (se déroule au clic), chrono en bas, réglage de la précision GPS
