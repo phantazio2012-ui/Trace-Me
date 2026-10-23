@@ -1,1 +1,1 @@
-Moins de faux déplacements à l'arrêt (anti-dérive GPS), démarrage automatique plus fiable
+Carte : tout le monde en direct (administrateur et personnes suivies), statuts connecté / en route

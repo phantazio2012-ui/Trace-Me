@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='5.6.1';
+window.__BV='5.7.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -419,7 +419,8 @@ render=function(){_render();
  if(viewing&&currentTab==='live'){const c=document.getElementById('ctl');if(c)c.outerHTML=viewCard()}
  if(currentTab==='acct')el.innerHTML=acctPanel();
  if(currentTab==='team')el.innerHTML=teamPanel();
- if(currentTab==='team')drawTeam();else clearTeam();};
+ if(currentTab==='team'&&_pt!=='team')teamFit=false;_pt=currentTab;
+ if(!viewing)drawTeam();else clearTeam();};
 window.delStop=id=>{if(confirm('Supprimer cet arrêt ?')){D.stops=D.stops.filter(s=>s.id!==id);save();draw();render()}};
 window.setIcon=(id,v)=>{const p=D.places.find(x=>x.id===id);p.icon=v;save();draw();render()};
 window.editNote=id=>{const p=D.places.find(x=>x.id===id),n=prompt('Note sur ce lieu (ex. parking payant, client régulier)',p.note||'');if(n!==null){p.note=n.trim();save();draw();render()}};
@@ -489,13 +490,13 @@ function stopListeners(){
   Object.values(profRefs).forEach(r=>r.off());Object.values(evRefs).forEach(r=>r.off())}catch(e){}
  v5Logout();teamRef=viewsRef=followRef=grantsRef=zonesRef=null;profRefs={};evRefs={};TEAM={};MYVIEWS=[];FOLLOW={};GRANTS={};MYZONES={};EVLOG=[];zst={};myInvite=null}
 function updateNav(){const n=document.getElementById('navTeam');if(n){n.style.display=ME?'':'none';n.textContent=IS_ADMIN?'Équipe':'Suivis'}}
-function listenTeam(){teamRef=fbDb.ref('profiles');teamRef.on('value',s=>{TEAM=s.val()||{};Object.keys(TEAM).forEach(attachEvents);if(currentTab==='team'&&!viewing)render()},e=>toast('Équipe : '+esc(e.message)))}
+function listenTeam(){teamRef=fbDb.ref('profiles');teamRef.on('value',s=>{TEAM=s.val()||{};Object.keys(TEAM).forEach(attachEvents);drawTeam();if(currentTab==='team'&&!viewing)render()},e=>toast('Équipe : '+esc(e.message)))}
 function listenFollowing(){followRef=fbDb.ref('following/'+ME.uid);followRef.on('value',s=>{FOLLOW=s.val()||{};
  Object.keys(FOLLOW).forEach(attachProfile);
  if(!IS_ADMIN)Object.keys(profRefs).forEach(u=>{if(!FOLLOW[u]){profRefs[u].off();delete profRefs[u];delete TEAM[u]}});
  if(currentTab==='team'&&!viewing)render()},()=>{})}
 function attachProfile(u){if(IS_ADMIN||profRefs[u])return;const r=fbDb.ref('profiles/'+u);profRefs[u]=r;
- r.on('value',s=>{if(s.val()){TEAM[u]=s.val();attachEvents(u)}if(currentTab==='team'&&!viewing)render()},
+ r.on('value',s=>{if(s.val()){TEAM[u]=s.val();attachEvents(u)}drawTeam();if(currentTab==='team'&&!viewing)render()},
   ()=>{r.off();delete profRefs[u];delete TEAM[u];fbDb.ref('following/'+ME.uid+'/'+u).remove().catch(()=>{})})}
 function attachEvents(u){if(!fbDb||!ME||u===ME.uid||evRefs[u])return;const r=fbDb.ref('events/'+u).limitToLast(10);evRefs[u]=r;
  r.on('child_added',s=>{const e=s.val();if(!e)return;e.uid=u;e.id=s.key;if(EVLOG.some(x=>x.id===e.id))return;
@@ -598,19 +599,29 @@ function teamPanel(){
  const L=teamList(),codeCard='<div class="card"><b>🔑 J\'ai un code</b><div class="mut" style="margin:4px 0 8px">Entrez le code reçu d\'une personne qui accepte d\'être suivie.</div><div class="row"><input type="text" id="cin" placeholder="XXXX-XXXX" maxlength="9" autocapitalize="characters" style="flex:1"><button class="btn" onclick="useCode()">Suivre</button></div></div>';
  if(!L.length)return codeCard+evCard()+'<div class="card"><b>'+(IS_ADMIN?'👥 Équipe':'👥 Suivis')+'</b><div class="mut" style="margin-top:6px">'+(IS_ADMIN?'Aucun utilisateur inscrit pour le moment. Demandez à vos chauffeurs de créer un compte.':'Vous ne suivez personne pour le moment.')+'</div></div>';
  const tot=L.reduce((a,p)=>a+((p.stats&&p.stats.m)||0),0),on=L.filter(p=>p.tracking&&Date.now()-(p.lastSeen||0)<180000).length;
- return '<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+on+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div>'+broadcastCard()+evCard()+
+ return '<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+on+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div>'+'<div class="row" style="margin-bottom:10px"><button class="btn s" onclick="fitTeam()">🗺 Voir tout le monde sur la carte</button></div>'+broadcastCard()+evCard()+
   L.map(p=>{const live=p.tracking&&Date.now()-(p.lastSeen||0)<180000,st=p.stats&&p.stats.t&&Date.now()-p.stats.t<86400000?p.stats:null,lv=p.live&&p.share!==false;
-   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+(BLK[p.uid]===true?' <span class="tag t-na">🚫 bloqué</span>':'')+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':'#8fa6d6')+'"></span>'+(live?'En route':(p.lastSeen?ago(p.lastSeen):'jamais vu'))+'</span></div>'+
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+(BLK[p.uid]===true?' <span class="tag t-na">🚫 bloqué</span>':'')+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':(isOn(DIR[p.uid])?'#f5b041':'#8fa6d6'))+'"></span>'+(live?'En route (direct)':(isOn(DIR[p.uid])?'Connecté · suivi arrêté':(p.lastSeen?'Hors ligne · vu '+ago(p.lastSeen):'jamais vu')))+'</span></div>'+
    '<div class="mut">'+esc(p.email||'')+'</div>'+badgeTags(p)+
    '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
-   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+adminButtons(p.uid)+'</div></div>'}).join('')+codeCard}
-function clearTeam(){if(teamLayer){teamLayer.clearLayers()}}
+   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 Position ('+(Date.now()-p.live.t<120000?'en direct':ago(p.live.t))+')</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+adminButtons(p.uid)+'</div></div>'}).join('')+codeCard}
+let TM={},_pt='';
+function clearTeam(){if(teamLayer)teamLayer.clearLayers();TM={}}
+window.fitTeam=()=>{teamFit=false;drawTeam()};
 function drawTeam(){
- if(!map||!IS_ADMIN||viewing)return;
- if(!teamLayer)teamLayer=L.layerGroup().addTo(map);teamLayer.clearLayers();const pts=[];
- teamList().forEach(p=>{if(p.share===false||!p.live||Date.now()-p.live.t>6*3600000)return;
-  L.circleMarker([p.live.lat,p.live.lng],{radius:9,color:'#fff',weight:2,fillColor:p.tracking?'#2ecc71':'#8fa6d6',fillOpacity:1}).bindTooltip(esc(p.name||'?'),{permanent:true,direction:'top'}).addTo(teamLayer);pts.push([p.live.lat,p.live.lng])});
+ if(!map||viewing||!ME)return;
+ if(!teamLayer)teamLayer=L.layerGroup().addTo(map);
+ const pts=[],seen={};
+ teamList().forEach(p=>{
+  if(p.share===false||!p.live||Date.now()-p.live.t>6*3600000)return;
+  const fresh=Date.now()-p.live.t<5*60000,col=(p.tracking&&fresh)?'#2ecc71':(fresh?'#f5b041':'#8fa6d6'),label=esc(p.name||'?')+(fresh?'':' · '+ago(p.live.t)),ll=[p.live.lat,p.live.lng];
+  seen[p.uid]=1;let m=TM[p.uid];
+  if(!m){m=TM[p.uid]=L.circleMarker(ll,{radius:9,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
+  else{m.setLatLng(ll);m.setTooltipContent(label)}
+  m.setStyle({fillColor:col});pts.push(ll)});
+ Object.keys(TM).forEach(u=>{if(!seen[u]){teamLayer.removeLayer(TM[u]);delete TM[u]}});
  if(pts.length&&!teamFit){map.fitBounds(pts,{padding:[40,40],maxZoom:15});teamFit=true}}
+setInterval(()=>{if(ME&&!viewing)drawTeam()},30000);
 
 /* ----- consultation d'un compte (impersonate, lecture seule) ----- */
 function viewCard(){const v=viewLive,Z=Object.entries(VZONES),E=EVLOG.filter(e=>e.uid===viewing.uid).slice(0,4);
@@ -900,7 +911,7 @@ window.sendPos=async()=>{
  render=function(){
   if(currentTab==='chat'){_r5();const el=document.getElementById('panel');
    if(openChat&&document.getElementById('chin')&&document.getElementById('chmsgs')){return}
-   el.innerHTML=chatPanel();const b=document.getElementById('chmsgs');if(b)b.scrollTop=b.scrollHeight;clearTeam();return}
+   el.innerHTML=chatPanel();const b=document.getElementById('chmsgs');if(b)b.scrollTop=b.scrollHeight;return}
   _r5()}}
 
 /* ----- 4. notifications push gratuites (FCM + fonction Netlify) ----- */
@@ -1056,7 +1067,7 @@ function dirPing(){
  if(D.share===false){r.remove().catch(()=>{});return}
  r.update({name:myName().slice(0,40),score:myScore(),t:TS(),on:true}).catch(()=>{});
  r.onDisconnect().update({on:false}).catch(()=>{});drawRank()}
-function ppRefresh(){drawRank();if(currentTab==='live'&&!document.activeElement.closest('#panel'))render()}
+function ppRefresh(){drawRank();if((currentTab==='live'||currentTab==='team')&&!viewing&&!document.activeElement.closest('#panel'))render()}
 function v53Login(){
  dirRef=fbDb.ref('directory');dirRef.on('value',s=>{DIR=s.val()||{};ppRefresh()},()=>{});
  inreqRef=fbDb.ref('invreq/'+ME.uid);inreqRef.on('value',s=>{const n=s.val()||{};let mx=seenInv;
