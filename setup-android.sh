@@ -188,8 +188,10 @@ JAVAEOF
 cat > "$JAVA_DIR/RingPlugin.java" <<'JAVAEOF'
 package com.cyrille.traceme;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -229,6 +231,89 @@ public class RingPlugin extends Plugin {
         }
         JSObject r = new JSObject();
         r.put("ok", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void deviceInfo(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("brand", Build.BRAND == null ? "" : Build.BRAND);
+        r.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+        r.put("model", Build.MODEL == null ? "" : Build.MODEL);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openNotifSettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            // ignore
+        }
+        call.resolve();
+    }
+
+    /** Ouvre l'ecran de demarrage automatique du constructeur (Infinix, Itel, Tecno, Xiaomi, Oppo, Vivo, Huawei, Samsung). */
+    @PluginMethod
+    public void openAutostart(PluginCall call) {
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+        String[][] comps = new String[][] {
+            {"com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"},
+            {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+            {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+            {"com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"},
+            {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+            {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            {"com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"}
+        };
+        String opened = "";
+        for (String[] c : comps) {
+            try {
+                Intent i = new Intent();
+                i.setComponent(new ComponentName(c[0], c[1]));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (i.resolveActivity(pm) != null) {
+                    ctx.startActivity(i);
+                    opened = "component";
+                    break;
+                }
+            } catch (Exception e) {
+                // essayer le suivant
+            }
+        }
+        if (opened.isEmpty()) {
+            String[] pk = new String[] {"com.transsion.phonemaster", "com.miui.securitycenter", "com.coloros.safecenter", "com.oppo.safe", "com.vivo.permissionmanager", "com.huawei.systemmanager", "com.samsung.android.lool"};
+            for (String p : pk) {
+                try {
+                    Intent i = pm.getLaunchIntentForPackage(p);
+                    if (i != null) {
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(i);
+                        opened = "app";
+                        break;
+                    }
+                } catch (Exception e) {
+                    // essayer le suivant
+                }
+            }
+        }
+        if (opened.isEmpty()) {
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + ctx.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                opened = "settings";
+            } catch (Exception e) {
+                // ignore
+            }
+        }
+        JSObject r = new JSObject();
+        r.put("opened", opened);
         call.resolve(r);
     }
 

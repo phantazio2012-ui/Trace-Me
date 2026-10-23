@@ -1,1 +1,1 @@
-Carte plein écran, menu à droite (se déroule au clic), chrono en bas, réglage de la précision GPS
+Assistant de configuration (Infinix/Itel), tableau de bord et abonnements, mode hors ligne, VTC retiré, menus simplifiés
