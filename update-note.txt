@@ -1,1 +1,1 @@
-Recherche de lieux proches en haut de la carte (restaurant, maquis, supérette, salon, hôtel, pharmacie…)
+Recherche de lieux proches en haut de la carte (restaurant, maquis, supérette, salon, hôtel…), plus rapide et plus fiable

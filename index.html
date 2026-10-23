@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.1.0';
+window.__BV='6.1.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -1364,13 +1364,14 @@ function placeBars(){
  go.onclick=run;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q.blur();run()}};
  placeBars();window.addEventListener('resize',()=>setTimeout(placeBars,200));setTimeout(placeBars,400);
 })();
-const POI_URLS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const POI_URLS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 async function overpass(q){
- let err;for(const u of POI_URLS){
-  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
-   const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:c.signal});clearTimeout(t);
-   if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){err=e}}
- throw err}
+ const cs=[];
+ const one=async u=>{const c=new AbortController();cs.push(c);const t=setTimeout(()=>c.abort(),25000);
+  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:c.signal});
+   if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!j.elements)throw new Error('réponse vide');return j}finally{clearTimeout(t)}};
+ try{const j=await Promise.any(POI_URLS.map(one));cs.forEach(c=>{try{c.abort()}catch(e){}});return j}
+ catch(e){throw new Error('serveur de cartes occupé, réessayez dans un instant')}}
 async function poiSearch(cat,text){
  if(!navigator.onLine){toast('📴 Recherche indisponible hors ligne.');return}
  const c=cat?POI[cat]:null;
@@ -1379,15 +1380,15 @@ async function poiSearch(cat,text){
  if(!o){toast('Position introuvable. Activez le GPS.');return}
  POIT=c?c.ic+' '+c.n:'🔍 « '+text+' »';toast('Recherche : '+POIT+'…');
  const esc2=s=>s.replace(/[.*+?^${}()|[\]\\"]/g,'\\$&');
- for(const R of (cat?[1500,4000]:[5000])){
+ for(const R of (cat?[1500,3500]:[2500])){
   const fs=c?c.f:['["name"~"'+esc2(text)+'",i]'];
-  const q='[out:json][timeout:20];('+fs.map(f=>'nwr'+f+'(around:'+R+','+o.lat+','+o.lng+');').join('')+');out center 60;';
+  const q='[out:json][timeout:25];('+fs.map(f=>'nw'+f+'(around:'+R+','+o.lat+','+o.lng+');').join('')+');out center 40;';
   let j;try{j=await overpass(q)}catch(e){toast('Recherche impossible : '+esc(e.message||e));return}
   const L2=(j.elements||[]).map(e=>{const la=e.lat!=null?e.lat:(e.center&&e.center.lat),lo=e.lon!=null?e.lon:(e.center&&e.center.lon);if(la==null)return null;
    const t=e.tags||{};return{lat:la,lng:lo,name:t.name||t['name:fr']||'',tel:t.phone||t['contact:phone']||'',h:t.opening_hours||'',d:dist(o,{lat:la,lng:lo}),ic:c?c.ic:'📍',kind:c?c.n:(t.amenity||t.shop||t.tourism||'')}}).filter(Boolean);
   const named=L2.filter(x=>x.name),rest=L2.filter(x=>!x.name);
   POIR=named.concat(rest).sort((a,b)=>(!!b.name-!!a.name)||a.d-b.d).slice(0,25);
-  POIO={o,mine,R};if(POIR.length>=5||R>=4000||!cat)break}
+  POIO={o,mine,R};if(POIR.length>=5||R>=3500||!cat)break}
  poiDraw()}
 function poiClear(){POIR=[];if(poiLayer){poiLayer.clearLayers()}const p=document.getElementById('poi');if(p)p.style.display='none'}
 window.poiClear=poiClear;
