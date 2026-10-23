@@ -1,1 +1,1 @@
-Assistant de configuration (Infinix/Itel), tableau de bord et abonnements, mode hors ligne, VTC retiré, menus simplifiés
+Recherche de lieux proches en haut de la carte (restaurant, maquis, supérette, salon, hôtel, pharmacie…)
