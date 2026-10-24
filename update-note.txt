@@ -1,1 +1,1 @@
-Recherche de lieux proches en haut de la carte (restaurant, maquis, supérette, salon, hôtel…), plus rapide et plus fiable
+Position en direct des personnes suivies (aussi en veille) et recherche de lieux plus fiable
