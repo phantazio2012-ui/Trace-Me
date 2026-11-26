@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.2.0';
+window.__BV='6.2.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -836,8 +836,19 @@ window.sendCmd=async(uid,type)=>{
   pushNotify({type,to:uid});
   toast(type==='ring'?'🔔 Sonnerie envoyée.':'▶ Demande envoyée : la personne doit confirmer sur son téléphone.')}
  catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.askActivation=async uid=>{
+ if(!IS_ADMIN||!fbDb||!ME)return;const t=Date.now(),text='🔔 Bonjour, merci d\'activer « Commandes à distance » dans Compte, pour que je puisse vous joindre (sonnerie) et demander le suivi en cas de besoin. Vous pouvez le désactiver quand vous voulez.';
+ try{await fbDb.ref('chats/'+cid(ME.uid,uid)).push({from:ME.uid,name:myName(),text,t});await fbDb.ref('inbox/'+uid+'/'+ME.uid).set({name:myName(),text:text.slice(0,120),t});
+  pushNotify({type:'chat',to:uid,text:text.slice(0,120)});toast('📩 Demande d\'activation envoyée.')}catch(e){toast('Envoi impossible : '+esc(e.message||e))}};
+function askCmdOnce(){
+ if(!ME||D.cmdOk||D.cmdAsked===1||viewing||document.getElementById('cmdask'))return;
+ const o=document.createElement('div');o.id='cmdask';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99990;background:rgba(5,20,50,.9);display:flex;align-items:center;justify-content:center;padding:20px';
+ o.innerHTML='<div class="card" style="max-width:360px"><div style="font-size:40px;text-align:center">🔔</div><b>Commandes à distance</b><div class="mut" style="margin:8px 0;line-height:1.45">Autorisez l\'administrateur et les personnes que vous avez autorisées à <b>faire sonner votre téléphone</b> (même appli fermée) et à vous <b>demander de démarrer le suivi</b> (vous confirmez toujours). Utile si vous perdez votre téléphone ou pour une équipe de terrain. Vous pouvez changer ce choix à tout moment dans Compte.</div><div class="row"><button class="btn" id="cmdy">✅ Autoriser</button><button class="btn s" id="cmdn">Plus tard</button></div></div>';
+ document.body.appendChild(o);
+ document.getElementById('cmdy').onclick=()=>{D.cmdAsked=1;setCmdOk(true);o.remove();toast('✅ Commandes à distance activées.')};
+ document.getElementById('cmdn').onclick=()=>{D.cmdAsked=1;save();o.remove()}}
 function cmdButtons(uid){const p=TEAM[uid]||{};
- return '<button class="btn s" onclick="openChatWith(\''+uid+'\')">💬 Message</button>'+(p.cmdOk?'<button class="btn s" onclick="sendCmd(\''+uid+'\',\'ring\')">🔔 Faire sonner</button><button class="btn s" onclick="sendCmd(\''+uid+'\',\'start\')">▶ Demander le suivi</button>':'')}
+ return '<button class="btn s" onclick="openChatWith(\''+uid+'\')">💬 Message</button>'+(!p.cmdOk&&IS_ADMIN?'<button class="btn s" onclick="askActivation(\''+uid+'\')">📩 Demander l\'activation</button>':'')+(p.cmdOk?'<button class="btn s" onclick="sendCmd(\''+uid+'\',\'ring\')">🔔 Faire sonner</button><button class="btn s" onclick="sendCmd(\''+uid+'\',\'start\')">▶ Demander le suivi</button>':'')}
 
 /* ----- 3. messages (texte + position) ----- */
 const cid=(a,b)=>[a,b].sort().join('_');
@@ -924,7 +935,7 @@ async function setupPush(){
 async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).update({on:false})}catch(e){}try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
 
 /* ----- liaison avec la connexion ----- */
-function v5Login(){setTimeout(()=>{if(!D.wizSeen&&native){D.wizSeen=1;save();openWizard()}},6000);listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
+function v5Login(){setTimeout(()=>{try{askCmdOnce()}catch(e){}},9000);setTimeout(()=>{if(!D.wizSeen&&native){D.wizSeen=1;save();openWizard()}},6000);listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
 function v5Logout(){v53Logout();v54Logout();v60Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
 window.setMapVisible=v=>{D.mapVisible=!!v;save();if(ME&&fbDb){if(!v)fbDb.ref('directory/'+ME.uid+'/pos').remove().catch(()=>{});else if(last)pushLive(last,true)}render()};
 function visCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.mapVisible?'checked':'')+' onchange="setMapVisible(this.checked)" style="margin-top:3px"><span><b>🌍 Visible sur la carte des utilisateurs</b><br><span class="mut">Si coché, les autres utilisateurs de Trace Me voient votre point et vos badges sur leur carte tant que votre suivi est actif. Décoché par défaut ; vous pouvez le retirer à tout moment.</span></span></label></div>'}
