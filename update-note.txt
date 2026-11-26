@@ -1,1 +1,1 @@
-Badges et distance globale visibles pour tous les membres, et lieux informels ajoutés par la communauté dans la recherche
+Demande d'activation des commandes à distance par l'administrateur, et fenêtre d'autorisation pour les utilisateurs
