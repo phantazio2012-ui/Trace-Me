@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.1.2';
+window.__BV='6.2.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -1060,7 +1060,7 @@ const isOn=p=>!!p&&p.on===true&&Date.now()-(p.t||0)<12*60000;
 function dirPing(){
  if(!ME||!fbDb)return;const r=fbDb.ref('directory/'+ME.uid);
  if(D.share===false){r.remove().catch(()=>{});return}
- r.update({name:myName().slice(0,40),score:myScore(),badges:badgeLevels(),t:TS(),on:true}).catch(()=>{});
+ r.update({name:myName().slice(0,40),score:myScore(),badges:badgeLevels(),km:Math.round(badgeTotals().km),t:TS(),on:true}).catch(()=>{});
  r.onDisconnect().update({on:false}).catch(()=>{});drawRank()}
 function ppRefresh(){drawRank();if((currentTab==='live'||currentTab==='team')&&!viewing&&!document.activeElement.closest('#panel'))render()}
 function v53Login(){
@@ -1089,9 +1089,9 @@ function peopleCard(){
  const all=Object.entries(DIR).filter(([u])=>u!==ME.uid).map(([u,p])=>({uid:u,...p})).sort((a,b)=>(isOn(b)-isOn(a))||((b.score||0)-(a.score||0)));
  const on=all.filter(isOn),off=all.filter(p=>!isOn(p)),show=SHOW_ALL_PPL?all:on,inc=Object.entries(INREQ);
  const row=p=>{const c=CONTS[p.uid],sent=D.sentInv&&D.sentInv[p.uid]&&Date.now()-D.sentInv[p.uid]<86400000,inv=INREQ[p.uid],o=isOn(p);
-  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+(badgeIcons(p.badges)?' <span style="font-size:13px">'+badgeIcons(p.badges)+'</span>':'')+'<div class="mut">'+(p.score||0)+' pts'+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
+  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+(badgeIcons(p.badges)?' <span style="font-size:13px">'+badgeIcons(p.badges)+'</span>':'')+'<div class="mut">'+(p.score||0)+' pts'+(p.km!=null?' · '+p.km+' km':'')+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
   (p.pos&&Date.now()-p.pos.t<30*60000?'<button class="btn s" onclick="goTo('+p.pos.lat+','+p.pos.lng+')">📍</button> ':'')+(c?'<button class="btn s" onclick="openChatWith(\''+p.uid+'\')">💬 Message</button>':inv?'<button class="btn" onclick="acceptInv(\''+p.uid+'\')">Accepter</button>':'<button class="btn s" onclick="invitePerson(\''+p.uid+'\')">'+(sent?'Invitation envoyée ✓':'✉ Inviter')+'</button>')+'</div></div>'};
- return '<div class="card"><b>👥 Personnes sur l\'application</b> <span class="mut">· '+(on.length+1)+' connectée(s)</span>'+
+ return '<div class="card"><b>👥 Personnes sur l\'application</b> <span class="mut">· '+(on.length+1)+' connectée(s)</span><div class="mut" style="margin-top:4px">🌍 Communauté : '+(all.length+1)+' membres · '+Math.round(all.reduce((s,p)=>s+(p.km||0),0)+badgeTotals().km)+' km parcourus au total</div>'+
   (inc.length?'<div style="margin-top:8px;padding:8px;border:1px solid #ffd23f;border-radius:10px"><b>🤝 Invitations reçues</b>'+inc.map(([u,e])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><span>'+esc((DIR[u]&&DIR[u].name)||e.name||'?')+'</span><span><button class="btn" onclick="acceptInv(\''+u+'\')">Accepter</button> <button class="btn s" onclick="declineInv(\''+u+'\')">Refuser</button></span></div>').join('')+'</div>':'')+
   (show.length?show.map(row).join(''):'<div class="mut" style="margin-top:6px">Personne d\'autre n\'est connecté pour le moment.</div>')+
   (off.length&&!SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Voir les autres ('+off.length+')</button></div>':'')+(SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Masquer les autres</button></div>':'')+
@@ -1099,12 +1099,12 @@ function peopleCard(){
 function drawRank(){
  let r=document.getElementById('rank');if(!r)return;
  if(!ME||!FB_OK){r.style.display='none';return}
- const L=Object.entries(DIR).filter(([u,p])=>u!==ME.uid&&isOn(p)).map(([u,p])=>({n:p.name||'?',s:p.score||0,me:0}));
- if(D.share!==false)L.push({n:myName(),s:myScore(),me:1});
+ const L=Object.entries(DIR).filter(([u,p])=>u!==ME.uid&&isOn(p)).map(([u,p])=>({n:p.name||'?',s:p.score||0,km:p.km,b:p.badges,me:0}));
+ if(D.share!==false)L.push({n:myName(),s:myScore(),km:Math.round(badgeTotals().km),b:badgeLevels(),me:1});
  L.sort((a,b)=>b.s-a.s);
  if(!L.length){r.style.display='none';return}
  const mp=document.getElementById('map');r.style.top=(mp.offsetTop+(document.getElementById('sbar')?document.getElementById('sbar').offsetHeight:0)+14)+'px';r.style.maxHeight=Math.max(60,mp.offsetHeight-90)+'px';r.style.display='block';
- r.innerHTML=L.slice(0,12).map((x,i)=>'<div class="rk'+(x.me?' me':'')+'"><b>'+(i<3?['🥇','🥈','🥉'][i]:(i+1)+'.')+'</b> '+esc(x.n.split(' ')[0])+' <span>'+x.s+'</span></div>').join('')}
+ r.innerHTML=L.slice(0,12).map((x,i)=>'<div class="rk'+(x.me?' me':'')+'"><b>'+(i<3?['🥇','🥈','🥉'][i]:(i+1)+'.')+'</b> '+esc(x.n.split(' ')[0])+' '+(badgeIcons(x.b)||'')+' <span>'+x.s+(x.km!=null?' · '+x.km+'km':'')+'</span></div>').join('')}
 {const _r53=render;
  render=function(){_r53();const el=document.getElementById('panel');if(!el)return;
   if(currentTab==='live'&&!viewing)el.insertAdjacentHTML('beforeend',peopleCard());drawRank()}}
@@ -1379,6 +1379,11 @@ async function nomi(term,o,R){
   if(!r.ok)throw new Error('HTTP '+r.status);const a=await r.json();
   return a.map(e=>({lat:+e.lat,lng:+e.lon,name:e.name||(e.display_name||'').split(',')[0],tel:'',h:'',d:dist(o,{lat:+e.lat,lng:+e.lon}),ic:'📍',kind:e.type||''}))}
  catch(e){throw new Error('réseau lent ou indisponible, réessayez')}finally{clearTimeout(t)}}
+async function commNear(o,R){
+ if(!fbDb||!ME)return [];
+ try{const dl=R/111000,dg=R/(111000*Math.cos(o.lat*Math.PI/180));
+  const s=await fbDb.ref('commerces').orderByChild('lat').startAt(o.lat-dl).endAt(o.lat+dl).limitToFirst(300).get();
+  return Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<=dg)}catch(e){return []}}
 async function poiSearch(cat,text){
  if(!navigator.onLine){toast('📴 Recherche indisponible hors ligne.');return}
  const c=cat?POI[cat]:null;
@@ -1395,6 +1400,9 @@ async function poiSearch(cat,text){
   if(!L2)L2=(j.elements||[]).map(e=>{const la=e.lat!=null?e.lat:(e.center&&e.center.lat),lo=e.lon!=null?e.lon:(e.center&&e.center.lon);if(la==null)return null;
    const t=e.tags||{};return{lat:la,lng:lo,name:t.name||t['name:fr']||'',tel:t.phone||t['contact:phone']||'',h:t.opening_hours||'',d:dist(o,{lat:la,lng:lo}),ic:c?c.ic:'📍',kind:c?c.n:(t.amenity||t.shop||t.tourism||'')}}).filter(Boolean);
   L2=L2||[];L2.forEach(z=>{if(c&&z.ic==='📍')z.ic=c.ic});
+  try{const cm=await commNear(o,R),tx=(text||'').toLowerCase();
+   cm.filter(v=>cat?v.cat===cat:((v.name||'').toLowerCase().includes(tx)||(POI[v.cat]&&POI[v.cat].n.toLowerCase().includes(tx)))).forEach(v=>{
+    const P=POI[v.cat];L2.push({lat:v.lat,lng:v.lng,name:v.name,tel:v.tel||'',h:v.h||'',d:dist(o,{lat:v.lat,lng:v.lng}),ic:P?P.ic:'🏷️',kind:P?P.n:'Lieu',inf:1,id:v.id,by:v.by,nv:Object.keys(v.votes||{}).length})})}catch(e){}
   const named=L2.filter(x=>x.name),rest=L2.filter(x=>!x.name);
   POIR=named.concat(rest).sort((a,b)=>(!!b.name-!!a.name)||a.d-b.d).slice(0,25);
   POIO={o,mine,R};if(POIR.length>=5||R>=3500||!cat)break}
@@ -1404,7 +1412,7 @@ window.poiClear=poiClear;
 function poiDraw(){
  const p=document.getElementById('poi');if(!map||!p)return;
  if(!poiLayer)poiLayer=L.layerGroup().addTo(map);poiLayer.clearLayers();
- if(!POIR.length){p.style.display='block';p.innerHTML='<div class="row" style="justify-content:space-between"><b>'+esc(POIT)+'</b><button class="btn s" style="padding:4px 10px" onclick="poiClear()">✕</button></div><div class="mut" style="margin-top:6px">Aucun résultat dans ce secteur (la base OpenStreetMap est parfois incomplète). Essayez un autre mot ou une autre catégorie.</div>';return}
+ if(!POIR.length){p.style.display='block';p.innerHTML='<div class="row" style="justify-content:space-between"><b>'+esc(POIT)+'</b><button class="btn s" style="padding:4px 10px" onclick="poiClear()">✕</button></div><div class="mut" style="margin-top:6px">Aucun résultat dans ce secteur (la base OpenStreetMap est parfois incomplète). Essayez un autre mot ou une autre catégorie.</div>'+addBtn();return}
  const pts=[];
  POIR.forEach((x,i)=>{
   const m=L.marker([x.lat,x.lng],{icon:L.divIcon({className:'',html:'<div class="pm">'+x.ic+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).bindTooltip(esc(x.name||x.kind||'Lieu')+' · '+fmtKm(x.d),{direction:'top'}).addTo(poiLayer);
@@ -1414,9 +1422,20 @@ function poiDraw(){
  p.style.display='block';
  p.innerHTML='<div class="row" style="justify-content:space-between"><b>'+esc(POIT)+' · '+POIR.length+' proche(s)</b><button class="btn s" style="padding:4px 10px" onclick="poiClear()">✕ Fermer</button></div>'+
   '<div class="mut" style="margin:2px 0 4px">'+(POIO&&POIO.mine?'Autour de votre position':'Autour du centre de la carte')+' · rayon '+(POIO?POIO.R:'')+' m</div>'+
-  POIR.map((x,i)=>'<div class="prow" onclick="poiOpen('+i+')"><div style="min-width:0"><b>'+esc(x.name||x.kind||'Sans nom')+'</b><div class="mut">'+fmtKm(x.d)+(x.h?' · '+esc(x.h):'')+'</div></div><div class="row" style="flex-wrap:nowrap;gap:6px">'+
+  POIR.map((x,i)=>'<div class="prow" onclick="poiOpen('+i+')"><div style="min-width:0"><b>'+esc(x.name||x.kind||'Sans nom')+'</b><div class="mut">'+(x.inf?'🏷 Ajouté par la communauté · ':'')+fmtKm(x.d)+(x.inf&&x.nv?' · 👍'+x.nv:'')+(x.h?' · '+esc(x.h):'')+'</div></div><div class="row" style="flex-wrap:nowrap;gap:6px">'+
    (x.tel?'<a class="btn s" style="padding:6px 9px;text-decoration:none" href="tel:'+esc(x.tel.split(';')[0].replace(/\s/g,''))+'" onclick="event.stopPropagation()">📞</a>':'')+
-   '<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiRoute('+i+')">🧭</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiSave('+i+')">⭐</button></div></div>').join('')}
+   (x.inf?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiVote('+i+')">👍</button>'+((ME&&x.by===ME.uid)||IS_ADMIN?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiDel('+i+')">🗑</button>':''):'')+'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiRoute('+i+')">🧭</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiSave('+i+')">⭐</button></div></div>').join('')+addBtn()}
+const addBtn=()=>'<div class="row" style="margin-top:8px"><button class="btn s" onclick="poiAddForm()">➕ Ajouter un lieu informel ici</button></div><div class="mut" style="margin-top:4px">Kiosque, maquis de quartier, coiffeuse… absent de la carte ? Ajoutez-le : les autres membres le verront.</div>';
+window.poiAddForm=()=>{const p=document.getElementById('poi');if(!ME){toast('Connectez-vous pour ajouter un lieu.');return}
+ if(document.getElementById('padd'))return;
+ p.insertAdjacentHTML('beforeend','<div id="padd" class="card" style="margin-top:8px"><b>➕ Nouveau lieu (à votre position)</b><input id="pan" placeholder="Nom (ex. Maquis Chez Tantie)" maxlength="60" style="width:100%;margin-top:6px"><select id="pac" style="width:100%;margin-top:6px">'+Object.keys(POI).map(k=>'<option value="'+k+'">'+POI[k].ic+' '+POI[k].n+'</option>').join('')+'<option value="autre">🏷️ Autre</option></select><input id="pat" type="tel" placeholder="Téléphone (facultatif)" maxlength="20" style="width:100%;margin-top:6px"><div class="row" style="margin-top:6px"><button class="btn" onclick="poiAddSave()">Enregistrer</button><button class="btn s" onclick="document.getElementById(\'padd\').remove()">Annuler</button></div></div>');p.scrollTop=p.scrollHeight};
+window.poiAddSave=async()=>{const n=(document.getElementById('pan').value||'').trim().slice(0,60),c=document.getElementById('pac').value,tel=(document.getElementById('pat').value||'').trim().slice(0,20);
+ if(!n){toast('Indiquez un nom.');return}let o=last||await getPos();if(!o&&map){const m=map.getCenter();o={lat:m.lat,lng:m.lng}}if(!o){toast('Position introuvable.');return}
+ try{const r=fbDb.ref('commerces').push();await r.set({name:n,cat:c,lat:+o.lat.toFixed(6),lng:+o.lng.toFixed(6),tel,by:ME.uid,t:TS()});toast('✅ Lieu ajouté. Merci !');
+  POIR.push({lat:o.lat,lng:o.lng,name:n,tel,h:'',d:0,ic:(POI[c]||{ic:'🏷️'}).ic,kind:(POI[c]||{n:'Lieu'}).n,inf:1,id:r.key,by:ME.uid,nv:0});poiDraw()}catch(e){toast('Ajout impossible : '+esc(e.message||e))}};
+window.poiVote=async i=>{const x=POIR[i];if(!x||!x.id)return;try{await fbDb.ref('commerces/'+x.id+'/votes/'+ME.uid).set(1);x.nv=(x.nv||0)+1;poiDraw();toast('👍 Merci, lieu confirmé.')}catch(e){toast(esc(e.message))}};
+window.poiDel=async i=>{const x=POIR[i];if(!x||!x.id||!confirm('Supprimer ce lieu ?'))return;try{await fbDb.ref('commerces/'+x.id).remove();POIR.splice(i,1);poiDraw()}catch(e){toast(esc(e.message))}};
+
 window.poiOpen=i=>{const x=POIR[i];if(!x||!map)return;map.setView([x.lat,x.lng],18)};
 window.poiRoute=async i=>{const x=POIR[i];if(!x)return;
  RT.b={lat:x.lat,lng:x.lng,label:x.name||x.kind||'Lieu'};RT.res=null;
