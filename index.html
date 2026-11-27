@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.2.1';
+window.__BV='6.2.2';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -36,7 +36,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family
 #rank .rk{background:rgba(11,42,102,.88);border:1px solid var(--line);border-radius:8px;padding:3px 7px;margin-bottom:3px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
 #rank .rk.me{border-color:#ffd23f;color:#ffd23f}
 #rank .rk span{opacity:.75;float:right;margin-left:6px}
-#sbar{position:absolute;left:8px;right:64px;top:46px;z-index:1000}
+#sbar{position:absolute;left:8px;top:46px;z-index:1000}#sbar.open{right:64px}
+#sopen{width:44px;height:44px;padding:0;font-size:22px;border-radius:50%;background:rgba(11,42,102,.96);border:1px solid var(--line)}#sbar.open #sopen{display:none}
+#sfull{display:none}#sbar.open #sfull{display:block}
 #sbar .srow{display:flex;gap:6px}#sbar input{flex:1;min-width:0;font-size:15px;padding:9px 11px;background:rgba(11,42,102,.96);border-radius:12px}
 #sbar .btn{padding:8px 14px}
 #schips{display:flex;gap:6px;overflow-x:auto;margin-top:6px;padding-bottom:2px;scrollbar-width:none}#schips::-webkit-scrollbar{display:none}
@@ -99,7 +101,7 @@ textarea{background:#0a3277;color:#fff;border:1px solid var(--line);border-radiu
   <div id="alert" onclick="this.className=''"></div>
   <div id="map"></div>
   <div id="rank"></div>
-  <div id="sbar"><div class="srow"><input id="sq" type="search" placeholder="🔍 Près de moi : restaurant, hôtel, salon…" enterkeyhint="search"><button id="sgo" class="btn">OK</button></div><div class="chips" id="schips"></div></div>
+  <div id="sbar"><button id="sopen" class="btn" aria-label="Rechercher">🔍</button><div id="sfull"><div class="srow"><input id="sq" type="search" placeholder="Près de moi : restaurant, hôtel, salon…" enterkeyhint="search"><button id="sgo" class="btn">OK</button><button id="sx" class="btn s">✕</button></div><div class="chips" id="schips"></div></div></div>
   <div id="poi"></div>
   <div id="panel"></div>
   <div id="chrono"></div>
@@ -596,8 +598,8 @@ function drawTeam(){
  if(!teamLayer)teamLayer=L.layerGroup().addTo(map);
  const pts=[],seen={};
  teamList().forEach(p=>{
-  if(p.share===false||!p.live||Date.now()-p.live.t>6*3600000)return;
-  const fresh=Date.now()-p.live.t<5*60000,col=(p.tracking&&fresh)?'#2ecc71':(fresh?'#f5b041':'#8fa6d6'),ic=badgeIcons(p.badges||(DIR[p.uid]&&DIR[p.uid].badges)),label='<b>'+esc(p.name||'?')+'</b>'+(fresh?'':' · '+ago(p.live.t))+(ic?'<br>'+ic:''),ll=[p.live.lat,p.live.lng];
+  if(p.share===false||!p.live||Date.now()-p.live.t>24*3600000)return;
+  const fresh=Date.now()-p.live.t<5*60000,col=(fresh||isOn(DIR[p.uid]))?'#4da3ff':'#f5b041',ic=badgeIcons(p.badges||(DIR[p.uid]&&DIR[p.uid].badges)),label='<b>'+esc(p.name||'?')+'</b>'+(fresh?'':' · '+ago(p.live.t))+(ic?'<br>'+ic:''),ll=[p.live.lat,p.live.lng];
   seen[p.uid]=1;let m=TM[p.uid];
   if(!m){m=TM[p.uid]=L.circleMarker(ll,{radius:9,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
   else{m.setLatLng(ll);m.setTooltipContent(label)}
@@ -605,12 +607,12 @@ function drawTeam(){
 
  // personnes qui ont choisi « visible sur la carte » (option de leur compte)
  Object.entries(DIR).forEach(([u,d])=>{
-  if(u===ME.uid||seen[u]||!d||!d.pos||Date.now()-d.pos.t>30*60000)return;
+  if(u===ME.uid||seen[u]||!d||!d.pos||Date.now()-d.pos.t>24*3600000)return;
   const ll=[d.pos.lat,d.pos.lng],fresh=Date.now()-d.pos.t<5*60000,ic=badgeIcons(d.badges),label='<b>'+esc(d.name||'?')+'</b> · '+(d.score||0)+' pts'+(fresh?'':' · '+ago(d.pos.t))+(ic?'<br>'+ic:'');
   seen[u]=1;let m=TM[u];
   if(!m){m=TM[u]=L.circleMarker(ll,{radius:8,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
   else{m.setLatLng(ll);m.setTooltipContent(label)}
-  m.setStyle({fillColor:'#4da3ff'});pts.push(ll)});
+  m.setStyle({fillColor:(fresh||isOn(d))?'#4da3ff':'#f5b041'});pts.push(ll)});
  Object.keys(TM).forEach(u=>{if(!seen[u]){teamLayer.removeLayer(TM[u]);delete TM[u]}});
  if(pts.length&&!teamFit){map.fitBounds(pts,{padding:[40,40],maxZoom:15});teamFit=true}}
 setInterval(()=>{if(ME&&!viewing)drawTeam()},30000);
@@ -1372,6 +1374,8 @@ function placeBars(){
  ch.innerHTML=Object.keys(POI).map(k=>'<button data-k="'+k+'">'+POI[k].ic+' '+POI[k].n+'</button>').join('');
  ch.onclick=e=>{const b=e.target.closest('button');if(b)poiSearch(b.dataset.k)};
  const q=document.getElementById('sq'),go=document.getElementById('sgo');
+ const sb=document.getElementById('sbar'),tg=o=>{sb.classList.toggle('open',o);if(o)setTimeout(()=>q.focus(),50);setTimeout(placeBars,60)};
+ document.getElementById('sopen').onclick=()=>tg(true);document.getElementById('sx').onclick=()=>{q.blur();tg(false)};
  const run=()=>{const t=(q.value||'').trim();if(t)poiSearch(null,t)};
  go.onclick=run;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q.blur();run()}};
  placeBars();window.addEventListener('resize',()=>setTimeout(placeBars,200));setTimeout(placeBars,400);
