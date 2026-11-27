@@ -1,153 +1,1471 @@
-{
-  "rules": {
-    "admins": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": false
-      }
-    },
-    "profiles": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)"
-      }
-    },
-    "data": {
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)"
-      }
-    },
-    "invites": {
-      "$code": {
-        ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
-        ".validate": "newData.hasChildren(['uid','exp'])"
-      }
-    },
-    "grants": {
-      "$tuid": {
-        ".read": "auth != null && auth.uid === $tuid",
-        "$fid": {
-          ".read": "auth != null && (auth.uid === $tuid || auth.uid === $fid)",
-          ".write": "auth != null && (auth.uid === $tuid || (auth.uid === $fid && (!newData.exists() || (!data.exists() && newData.child('code').exists() && root.child('invites').child(newData.child('code').val()).child('uid').val() === $tuid && root.child('invites').child(newData.child('code').val()).child('exp').val() > now))))"
-        }
-      }
-    },
-    "following": {
-      "$fid": {
-        ".read": "auth != null && auth.uid === $fid",
-        ".write": "auth != null && auth.uid === $fid"
-      }
-    },
-    "zones": {
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())"
-      }
-    },
-    "events": {
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        "$eid": {
-          ".write": "auth != null && ((auth.uid === $uid && !data.exists() && !root.child('blocked').child(auth.uid).exists()) || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))"
-        }
-      }
-    },
-    "views": {
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())",
-        "$vid": {
-          ".write": "auth != null && !data.exists() && (root.child('admins').child(auth.uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists())"
-        }
-      }
-    },
-    "commands": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        "$cmd": {
-          ".write": "auth != null && (auth.uid === $uid || (!data.exists() && newData.child('by').val() === auth.uid && root.child('profiles').child($uid).child('cmdOk').val() === true && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($uid).exists())))",
-          ".validate": "newData.hasChildren(['type','by']) || newData.val() === true"
-        }
-      }
-    },
-    "chats": {
-      "$cid": {
-        ".read": "auth != null && $cid.contains(auth.uid) && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
-        "$mid": {
-          ".write": "auth != null && !root.child('blocked').child(auth.uid).exists() && !data.exists() && $cid.contains(auth.uid) && newData.child('from').val() === auth.uid && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($cid.replace(auth.uid, '').replace('_', '')).val() === true || root.child('grants').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists() || root.child('contacts').child(auth.uid).child($cid.replace(auth.uid, '').replace('_', '')).exists())",
-          ".validate": "newData.hasChildren(['from','text','t']) && newData.child('text').isString() && newData.child('text').val().length <= 500"
-        }
-      }
-    },
-    "inbox": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        "$from": {
-          ".write": "auth != null && auth.uid === $from && (root.child('admins').child(auth.uid).val() === true || root.child('admins').child($uid).val() === true || root.child('grants').child($uid).child(auth.uid).exists() || root.child('grants').child(auth.uid).child($uid).exists() || root.child('contacts').child(auth.uid).child($uid).exists())"
-        }
-      }
-    },
-    "staff": {
-      ".read": "auth != null",
-      "$uid": {
-        ".write": "auth != null && auth.uid === $uid && root.child('admins').child(auth.uid).val() === true"
-      }
-    },
-    "tokens": {
-      "$uid": {
-        ".write": "auth != null && auth.uid === $uid"
-      }
-    },
-    "commerces": {
-      ".read": "auth != null",
-      ".indexOn": ["lat"],
-      "$id": {
-        ".write": "auth != null && !root.child('blocked').child(auth.uid).exists() && ((!data.exists() && newData.child('by').val() === auth.uid) || (data.exists() && (data.child('by').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
-        ".validate": "!newData.exists() || (newData.hasChildren(['name','cat','lat','lng','by']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('lat').isNumber() && newData.child('lng').isNumber())",
-        "votes": {
-          "$u": { ".write": "auth != null && auth.uid === $u && !root.child('blocked').child(auth.uid).exists()" }
-        }
-      }
-    },
-    "directory": {
-      ".read": "auth != null",
-      "$uid": {
-        ".write": "auth != null && ((auth.uid === $uid && !root.child('blocked').child(auth.uid).exists()) || root.child('admins').child(auth.uid).val() === true)",
-        ".validate": "!newData.exists() || (newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length <= 40)"
-      }
-    },
-    "invreq": {
-      "$to": {
-        ".read": "auth != null && auth.uid === $to",
-        "$from": {
-          ".read": "auth != null && (auth.uid === $to || auth.uid === $from)",
-          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 40))) || (auth.uid === $to && !newData.exists()))"
-        }
-      }
-    },
-    "contacts": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        "$other": {
-          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('invreq').child($uid).child($other).exists())) || (auth.uid === $other && (!newData.exists() || root.child('invreq').child($other).child($uid).exists())))"
-        }
-      }
-    },
-    "blocked": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      }
-    },
-    "billing": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      }
-    }
-  }
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<script>
+/* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
+window.__BV='6.2.2';
+(function(){
+ var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
+ function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
+ function vn(s){return String(s).split('.').map(Number)}
+ function newer(a,b){var x=vn(a),y=vn(b);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+ try{
+  var C=window.Capacitor,nat=!!(C&&C.isNativePlatform&&C.isNativePlatform()),isOta=location.pathname.indexOf('_capacitor_file_')>=0;
+  if(isOta){if(!nat){clr();location.replace('/index.html?ota=0')}return}
+  if(!nat||/[?&]ota=0/.test(location.search))return;
+  var u=L.getItem('tm_ota_url'),v=L.getItem('tm_ota_ver'),b=+(L.getItem('tm_ota_boot')||0);
+  if(!u||!v)return;
+  if(!newer(v,window.__BV)||b>=3){clr();return}
+  L.setItem('tm_ota_boot',String(b+1));
+  var x=new XMLHttpRequest();x.open('GET',u,false);x.send();
+  if(x.status===200&&x.responseText.length>5000&&x.responseText.indexOf("__BV='"+v+"'")>0){window.__HALT=1;location.replace(u)}else clr();
+ }catch(e){}
+})();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d91">
+<title>Trace Me</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{--bg:#0b3d91;--bg2:#0f4bb3;--card:#12408f;--line:#2a5cc0;--txt:#fff;--mut:#b9cdf5;--ok:#2ecc71;--warn:#f5b041;--bad:#ff5c5c;--acc:#ffd23f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100dvh;position:relative}
+#rank{position:absolute;left:8px;z-index:900;display:none;overflow:auto;width:112px;pointer-events:none}
+#rank .rk{background:rgba(11,42,102,.88);border:1px solid var(--line);border-radius:8px;padding:3px 7px;margin-bottom:3px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+#rank .rk.me{border-color:#ffd23f;color:#ffd23f}
+#rank .rk span{opacity:.75;float:right;margin-left:6px}
+#sbar{position:absolute;left:8px;top:46px;z-index:1000}#sbar.open{right:64px}
+#sopen{width:44px;height:44px;padding:0;font-size:22px;border-radius:50%;background:rgba(11,42,102,.96);border:1px solid var(--line)}#sbar.open #sopen{display:none}
+#sfull{display:none}#sbar.open #sfull{display:block}
+#sbar .srow{display:flex;gap:6px}#sbar input{flex:1;min-width:0;font-size:15px;padding:9px 11px;background:rgba(11,42,102,.96);border-radius:12px}
+#sbar .btn{padding:8px 14px}
+#schips{display:flex;gap:6px;overflow-x:auto;margin-top:6px;padding-bottom:2px;scrollbar-width:none}#schips::-webkit-scrollbar{display:none}
+#schips button{flex:0 0 auto;background:rgba(11,42,102,.94);color:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 11px;font-size:13px;white-space:nowrap}
+#poi{display:none;position:absolute;left:8px;right:64px;bottom:90px;max-height:38%;overflow:auto;z-index:1040;background:rgba(11,42,102,.97);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+body.po #poi,body.po #sbar{display:none!important}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.pm{font-size:22px;line-height:26px;text-align:center;filter:drop-shadow(0 1px 2px #000)}
+details.card>summary{cursor:pointer;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:after{content:' ▾';opacity:.7}
+details[open].card>summary:after{content:' ▴'}
+header{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
+header h1{font-size:17px;margin:0}
+#st{font-size:12px;color:var(--mut);text-align:right}
+#map{flex:1;min-height:0}
+#panel{position:absolute;left:0;right:60px;bottom:0;max-height:62%;overflow:auto;padding:12px;background:var(--bg);border-radius:16px 0 0 0;z-index:1100;display:none;box-shadow:0 -4px 18px rgba(0,0,0,.45)}
+body.po #panel{display:block}
+nav{position:absolute;right:6px;top:52px;z-index:1200;display:flex;flex-direction:column;gap:6px}
+nav button{width:50px;height:50px;padding:0!important;border-radius:12px;background:rgba(11,42,102,.94);border:1px solid var(--line);color:#fff;font-size:10px!important}
+nav button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset;color:var(--acc)}
+#chrono{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:1050;display:flex;gap:14px;align-items:center;background:rgba(11,42,102,.95);border:1px solid var(--line);border-radius:99px;padding:8px 16px 8px 8px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
+body.po #chrono{display:none}
+#chrono .ci{text-align:center}#chrono .ct{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}#chrono .cv{font-size:16px;font-weight:800}#chrono .cl{font-size:9px;color:var(--mut)}
+#cbtn{width:44px;height:44px;border-radius:50%;border:0;font-size:18px;font-weight:800}#cbtn.go{background:var(--acc);color:#0b2a66}#cbtn.stop{background:var(--bad);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.btn{background:var(--acc);color:#0b2a66;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
+.btn.s{background:transparent;color:var(--txt);border:1px solid var(--line)}
+.btn.r{background:var(--bad);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{font-size:22px;font-weight:800}
+.mut{color:var(--mut);font-size:12px}
+select,input{background:#0a3277;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#0b2a66}
+.t-ok{background:var(--ok)}.t-warn{background:var(--warn)}.t-bad{background:var(--bad);color:#fff}.t-na{background:#8fa6d6}
+#alert{display:none;padding:10px 14px;font-weight:700;font-size:14px}
+#alert.bad{display:block;background:#ff5c5c;color:#fff}
+#alert.warn{display:block;background:#f5b041;color:#0b2a66}
+.bars{display:flex;align-items:flex-end;gap:4px;height:120px;margin:6px 0}
+.bars div.c{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:9px;color:var(--mut)}
+.bars i{display:block;width:100%;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px}
+.bars i.v{background:#2d8cff}.bars i.top{background:#2ecc71}
+.seg button{padding:6px 12px}.seg button.on{background:var(--acc);color:#0b2a66}
+textarea{background:#0a3277;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+#vbar{display:none;background:#ffd23f;color:#0b2a66;padding:8px 14px;font-weight:700;font-size:13px;align-items:center;justify-content:space-between;gap:8px}
+#auth{display:none;position:fixed;inset:0;z-index:10000;background:var(--bg);overflow:auto;padding:22px 18px;flex-direction:column;gap:10px}
+#auth input[type=text],#auth input[type=email],#auth input[type=password]{width:100%;font-size:16px;padding:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#ringov{display:none;position:fixed;inset:0;z-index:20000;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
+#toast{position:fixed;left:10px;right:10px;top:10px;z-index:9999;display:none}
+#toast div{background:#fff;color:#0b2a66;border-radius:12px;padding:12px;box-shadow:0 6px 20px #0006;font-size:14px}
+.leaflet-container{background:#0a3277}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>📍 Trace Me <small style="font-size:10px;opacity:.7">v5.3</small></h1><div id="st">Suivi arrêté</div></header>
+  <div id="vbar"></div>
+  <div id="alert" onclick="this.className=''"></div>
+  <div id="map"></div>
+  <div id="rank"></div>
+  <div id="sbar"><button id="sopen" class="btn" aria-label="Rechercher">🔍</button><div id="sfull"><div class="srow"><input id="sq" type="search" placeholder="Près de moi : restaurant, hôtel, salon…" enterkeyhint="search"><button id="sgo" class="btn">OK</button><button id="sx" class="btn s">✕</button></div><div class="chips" id="schips"></div></div></div>
+  <div id="poi"></div>
+  <div id="panel"></div>
+  <div id="chrono"></div>
+  <nav>
+    <button data-t="live"><span style="display:block;font-size:19px;line-height:20px">📍</span>Suivi</button>
+    <button data-t="stops"><span style="display:block;font-size:19px;line-height:20px">🅿️</span>Arrêts</button>
+    <button data-t="stats"><span style="display:block;font-size:19px;line-height:20px">📊</span>Bilan</button>
+    <button data-t="places"><span style="display:block;font-size:19px;line-height:20px">⭐</span>Lieux</button>
+    <button data-t="team" id="navTeam" style="display:none"><span style="display:block;font-size:19px;line-height:20px">👥</span>Équipe</button>
+    <button data-t="chat" id="navChat" style="display:none"><span style="display:block;font-size:19px;line-height:20px">💬</span>Chat</button>
+    <button data-t="acct"><span style="display:block;font-size:19px;line-height:20px">👤</span>Compte</button>
+  </nav>
+</div>
+<input type="file" id="rf" accept=".json,application/json" style="display:none">
+<div id="auth"></div>
+<div id="ringov"></div>
+<div id="toast"></div>
+<script src="firebase-config.js" onerror="window.FB_CONFIG={}"></script>
+<script src="lib/firebase-app-compat.js" onerror="void 0"></script>
+<script src="lib/firebase-auth-compat.js" onerror="void 0"></script>
+<script src="lib/firebase-database-compat.js" onerror="void 0"></script>
+<script src="lib/leaflet.js" onerror="document.title='leaflet manquant'"></script>
+<script>if(window.__HALT)throw new Error('halt');
+function showErr(m){try{var p=document.getElementById('panel');p.innerHTML='<div class="card" style="border-color:#ff5c5c"><b>Erreur</b><br>'+String(m).replace(/</g,'&lt;')+'</div>'+p.innerHTML}catch(e){}}
+window.addEventListener('error',function(e){showErr((e.message||'erreur')+' (ligne '+e.lineno+')')});
+window.addEventListener('unhandledrejection',function(e){showErr('Promesse : '+((e.reason&&e.reason.message)||e.reason))});
+</script>
+<script>if(window.__HALT)throw new Error('halt');
+/* ===== Paramètres ===== */
+const STOP_MS = 60000;      // arrêt = 1 minute
+const STOP_R = 40;          // rayon (m) pour considérer qu'on est à l'arrêt
+let MIN_STEP = 15;        // distance mini (m) entre 2 points enregistrés
+let MAX_ACC = 40;         // précision GPS max acceptée (m)
+const PLACE_R = 100;        // rayon (m) pour reconnaître un même lieu
+const NEAR_R = 200;         // rayon (m) d'alerte à l'approche d'un lieu connu
+const OPEN_END=8.64e15; // « jusqu'à maintenant » : la fin ne doit pas être figée au lancement
+
+/* ===== Plugins natifs (Capacitor) ===== */
+const Cap = window.Capacitor;
+const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const plug = n => { if(!native) return null; try{ return (Cap.Plugins&&Cap.Plugins[n]) || Cap.registerPlugin(n) }catch(e){ try{return Cap.registerPlugin(n)}catch(e2){ showErr('Plugin '+n+' : '+e2.message); return null } } };
+const BG = plug('BackgroundGeolocation'), LN = plug('LocalNotifications'),
+      FS = plug('Filesystem'), SH = plug('Share'), BR = plug('Browser');
+
+/* ===== Stockage ===== */
+const K='mdep_v1';
+let D = load();
+let viewing=null,MYZONES={},VZONES={};
+function load(){try{return Object.assign({pts:[],stops:[],places:[],sess:0},JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){return{pts:[],stops:[],places:[],sess:0}}}
+function save(){if(typeof viewing!=='undefined'&&viewing)return;try{localStorage.setItem(K,JSON.stringify(D))}catch(e){toast('Stockage plein : exportez puis videz les données.')}}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ===== Outils ===== */
+function dist(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
+ const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const fmtKm=m=>m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m';
+const fmtDur=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min'};
+const fmtDT=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function toast(msg){const t=document.getElementById('toast');t.innerHTML='<div>'+msg+'</div>';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',7000);
+ if(navigator.vibrate)navigator.vibrate(150)}
+async function notify(title,body,extra){
+ toast('<b>'+esc(title)+'</b><br>'+body);
+ const txt=body.replace(/<[^>]+>/g,' ');
+ try{
+  if(LN)await LN.schedule({notifications:[Object.assign({id:Math.floor(Math.random()*2e9),title,body:txt},extra?{channelId:'msgs',extra}:{})]});
+  else if(window.Notification&&Notification.permission==='granted')new Notification(title,{body:txt});
+ }catch(e){}
 }
+
+/* ===== Sécurité ===== */
+const SAF={ok:['Sûre','t-ok'],warn:['Vigilance','t-warn'],bad:['Risquée','t-bad'],na:['Non évaluée','t-na']};
+const ICONS=['📍','🏠','🏢','🍽️','⛽','🏥','🛒','🅿️','🏫','⛪','🏦','🏨','🚉'];
+const pname=p=>(p.icon||'📍')+' '+p.name;
+function safetyTag(p){const s=SAF[p.safety||'na'];return '<span class="tag '+s[1]+'">'+s[0]+'</span>'}
+function nightNote(p){const h=new Date().getHours();const night=h>=20||h<5;
+ if(!night)return'';if(p.safety==='bad')return' ⚠️ De nuit, évitez d\'y rester seul(e).';if(p.safety==='warn')return' 🌙 De nuit, redoublez de prudence.';return''}
+
+/* ===== Lieux ===== */
+function findPlace(pos,r=PLACE_R){let b=null,bd=1e9;for(const p of D.places){const d=dist(p,pos);if(d<=r&&d<bd){b=p;bd=d}}return b}
+function visits(p){return D.stops.filter(s=>s.placeId===p.id)}
+async function geocode(lat,lng){try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=fr&lat='+lat+'&lon='+lng);const j=await r.json();
+ const a=j.address||{};return a.amenity||a.shop||a.road||a.suburb||a.neighbourhood||(j.display_name||'').split(',')[0]||null}catch(e){return null}}
+
+/* ===== Suivi ===== */
+let lastSeen=0,watchId=null,tracking=false,anchor=null,curStop=null,last=null,opening=false,notifiedNear={},paused=false;
+const setSt=t=>document.getElementById('st').textContent=t;
+
+async function startTrack(){
+ if(tracking)return;
+ D.sess++;last=null;anchor=null;curStop=null;tracking=true;paused=false;D.wasTracking=true;save();
+ setSt('Démarrage du GPS…');render();if(window.cloudTick)setTimeout(()=>cloudTick(true),1500);
+ try{
+  if(native){
+   try{await Promise.race([LN.requestPermissions(),new Promise(r=>setTimeout(r,1500))])}catch(e){}
+   watchId=await BG.addWatcher({
+     backgroundTitle:'Suivi des déplacements actif',
+     backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
+     requestPermissions:true,stale:false,distanceFilter:(window.GPS_DF?GPS_DF():MIN_STEP)
+   },(loc,err)=>{
+     if(err){ if(err.code==='NOT_AUTHORIZED'){ if(confirm('L\'application a besoin de la localisation. Ouvrir les réglages ?'))BG.openSettings(); stopTrack(); } else setSt('GPS : '+(err.message||err.code)); return }
+     onPos(loc);
+   });
+  }else if(navigator.geolocation){
+   watchId=navigator.geolocation.watchPosition(
+     p=>onPos({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,time:Date.now()}),
+     e=>setSt('GPS : '+e.message),{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  }else{toast('Géolocalisation non disponible.');tracking=false;render();return}
+ }catch(e){toast('Impossible de démarrer le suivi.');tracking=false}
+ render();
+}
+async function stopTrack(manual){
+ if(watchId!=null){try{native?await BG.removeWatcher({id:watchId}):navigator.geolocation.clearWatch(watchId)}catch(e){}}
+ watchId=null;tracking=false;paused=false;if(manual!==false)D.wasTracking=false;
+ closeStop();anchor=null;setSt('Suivi arrêté');save();render();draw();
+ if(window.cloudTick)cloudTick(true);
+}
+let farHits=0;
+async function onPos(loc){
+ if(paused||!loc||loc.accuracy>MAX_ACC)return;
+ const p={t:loc.time||Date.now(),lat:loc.latitude,lng:loc.longitude,acc:Math.round(loc.accuracy),s:D.sess};
+ lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);
+ // anti-dérive : à l'arrêt le GPS « bouge » tout seul de quelques dizaines de mètres. Tant qu'on reste dans le rayon d'arrêt
+ // (au moins 1,5 × l'imprécision du point), on n'enregistre rien et on n'ajoute aucune distance.
+ const R=Math.max(STOP_R+10,p.acc*2),dA=anchor?dist(anchor,p):0,far=!!anchor&&dA>R;
+ farHits=far?farHits+1:0;
+ const still=!!anchor&&(!far||(farHits<2&&dA<3*R)); // il faut 2 points consécutifs hors du rayon pour considérer qu'on repart
+ if(!still&&(!last||dist(last,p)>=Math.max(MIN_STEP,p.acc*0.7))){D.pts.push({t:p.t,lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6),s:p.s});last=p;save();}
+ if(!anchor){anchor={lat:p.lat,lng:p.lng,t:p.t}}
+ else if(still){ if(curStop)curStop.end=p.t }
+ else{
+  // on repart : si on est resté >= 1 min sans que l'arrêt ait été créé (app en veille), on le crée a posteriori
+  if(!curStop&&p.t-anchor.t>=STOP_MS)await openStop(anchor,p.t,false);
+  closeStop(p.t);anchor={lat:p.lat,lng:p.lng,t:p.t};
+ }
+ checkNear(p);if(window.checkZones)checkZones(p);draw(p);
+}
+function tick(){
+ if(!tracking||!anchor||paused)return;
+ if(!curStop&&!opening&&Date.now()-anchor.t>=STOP_MS)openStop(anchor,Date.now(),true);
+ else if(curStop){curStop.end=Date.now();save();if(currentTab==='live'&&!(document.activeElement&&/SELECT|INPUT/.test(document.activeElement.tagName)))render()}
+}
+setInterval(tick,5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();render();draw()}});
+
+async function openStop(a,endT,live){
+ if(opening)return;opening=true;
+ try{
+  const pl=findPlace(a),known=pl&&visits(pl).length>0;
+  const st={id:uid(),lat:a.lat,lng:a.lng,start:a.t,end:endT,name:null,placeId:null};
+  let place=pl;
+  if(pl){st.placeId=pl.id;st.name=pl.name}
+  else{const n=await geocode(a.lat,a.lng);
+   place={id:uid(),lat:a.lat,lng:a.lng,name:n||('Lieu '+(D.places.length+1)),safety:'na'};
+   D.places.push(place);st.placeId=place.id;st.name=place.name}
+  D.stops.push(st);if(live)curStop=st;save();
+  if(known)notify('Arrêt : '+pname(place),'Déjà visité '+(visits(place).length-1)+' fois. Sécurité : '+SAF[place.safety||'na'][0]+'.'+nightNote(place)+(place.note?' 📝 '+esc(place.note):''));
+  else toast('Nouvel arrêt enregistré : <b>'+esc(place.name)+'</b>');
+  draw();render();
+ }finally{opening=false}
+}
+function closeStop(t){if(curStop){curStop.end=t||Date.now();curStop=null;save()}}
+function setAlert(pl){const a=document.getElementById('alert');if(!a)return;
+ if(!pl){a.className='';a.textContent='';setAlert.l=null;return}
+ const night=nightNote(pl);
+ a.className=pl.safety;
+ a.textContent=(pl.safety==='bad'?'⚠️ ZONE RISQUÉE : ':'🌙 Vigilance : ')+pl.name+(night?' — de nuit, soyez très prudent':'')+(pl.note?' · '+pl.note:'');
+ if(pl.safety==='bad'&&setAlert.l!==pl.id&&navigator.vibrate)navigator.vibrate([300,150,300,150,300]);
+ setAlert.l=pl.id}
+function checkNear(p){
+ let risk=null;
+ for(const pl of D.places){ if(!visits(pl).length)continue;
+  const d=dist(pl,p);
+  if(d<=NEAR_R&&(pl.safety==='bad'||pl.safety==='warn')&&(!risk||pl.safety==='bad'))risk=pl;
+  if(d<=NEAR_R&&(!notifiedNear[pl.id]||Date.now()-notifiedNear[pl.id]>3600000)&&!(curStop&&curStop.placeId===pl.id)){
+   notifiedNear[pl.id]=Date.now();
+   notify('Vous approchez de : '+pname(pl),'Visité '+visits(pl).length+' fois · Sécurité : '+SAF[pl.safety||'na'][0]+'.'+nightNote(pl)+(pl.note?' 📝 '+esc(pl.note):''));
+  }}
+ setAlert(risk);
+}
+
+/* ===== Carte ===== */
+let map;
+try{map=L.map('map',{zoomControl:false}).setView([5.3484,-4.0167],12);}catch(e){showErr('Carte : '+e.message);map=null}
+const TDB=(()=>{let db;const open=()=>db||(db=new Promise((res,rej)=>{const r=indexedDB.open('tiles',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+ return{get:async k=>{try{const d=await open();return await new Promise(res=>{const q=d.transaction('t').objectStore('t').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
+ put:async(k,v)=>{try{const d=await open();d.transaction('t','readwrite').objectStore('t').put(v,k)}catch(e){}}}})();
+const BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+if(map){try{
+ const CT=L.TileLayer.extend({createTile:function(coords,done){const img=document.createElement('img');img.alt='';const url=this.getTileUrl(coords);
+  (async()=>{try{const c=await TDB.get(url);if(c){img.src=URL.createObjectURL(c);done(null,img);return}
+   const r=await fetch(url);if(!r.ok)throw new Error('tile');const b=await r.blob();TDB.put(url,b);img.src=URL.createObjectURL(b);done(null,img)}
+   catch(e){img.src=url;done(null,img)}})();return img}});
+ new CT('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+}catch(e){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map)}}
+window.dlArea=async()=>{if(!map)return;const b=map.getBounds(),z0=Math.round(map.getZoom()),urls=[];
+ for(let z=z0;z<=Math.min(z0+2,17);z++){const n=2**z,xy=(la,lo)=>[Math.floor((lo+180)/360*n),Math.floor((1-Math.log(Math.tan(la*Math.PI/180)+1/Math.cos(la*Math.PI/180))/Math.PI)/2*n)];
+  const a=xy(b.getNorth(),b.getWest()),c=xy(b.getSouth(),b.getEast());
+  for(let x=a[0];x<=c[0];x++)for(let y=a[1];y<=c[1];y++)urls.push('https://tile.openstreetmap.org/'+z+'/'+x+'/'+y+'.png')}
+ if(urls.length>150){toast('Zone trop grande ('+urls.length+' tuiles). Zoomez sur la zone voulue (onglet Suivi) puis réessayez.');return}
+ toast('Téléchargement de '+urls.length+' tuiles…');let ok=0;
+ for(const u of urls){if(await TDB.get(u)){ok++;continue}
+  try{const r=await fetch(u);if(r.ok){await TDB.put(u,await r.blob());ok++}}catch(e){}
+  await new Promise(r=>setTimeout(r,120))}
+ toast('✅ '+ok+'/'+urls.length+' tuiles enregistrées pour l\'usage hors ligne.')};
+let layer=map?L.layerGroup().addTo(map):{clearLayers(){},addLayer(){}},me=null,period=periodRange('today');
+function draw(p){
+ layer.clearLayers();
+ const pts=D.pts.filter(x=>x.t>=period.a&&x.t<=period.b),bySess={};
+ pts.forEach(x=>(bySess[x.s]=bySess[x.s]||[]).push([x.lat,x.lng]));
+ Object.values(bySess).forEach(a=>L.polyline(a,{color:'#ffd23f',weight:4,opacity:.9}).addTo(layer));
+ D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).forEach(s=>{
+  const pl=D.places.find(x=>x.id===s.placeId)||{};const col={ok:'#2ecc71',warn:'#f5b041',bad:'#ff5c5c'}[pl.safety]||'#8fa6d6';
+  L.circleMarker([s.lat,s.lng],{radius:8,color:'#fff',weight:2,fillColor:col,fillOpacity:1}).bindPopup('<b>'+esc((pl.icon||'📍')+' '+(s.name||'Arrêt'))+'</b><br>'+(pl.note?esc(pl.note)+'<br>':'')+fmtDT(s.start)+'<br>Durée : '+fmtDur(s.end-s.start)).addTo(layer)});
+ D.places.filter(pl=>(pl.safety==='bad'||pl.safety==='warn')&&visits(pl).length).forEach(pl=>L.circle([pl.lat,pl.lng],{radius:NEAR_R,color:pl.safety==='bad'?'#ff5c5c':'#f5b041',weight:2,fillOpacity:.12}).addTo(layer));
+ Object.values(viewing?VZONES:MYZONES).forEach(z=>L.circle([z.lat,z.lng],{radius:z.r||150,color:'#2d8cff',weight:2,dashArray:'5 5',fillOpacity:.08}).bindTooltip(esc(z.name||'Zone')).addTo(layer));
+ if(p){if(!me)me=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',fillColor:'#2d8cff',fillOpacity:1,weight:3}).addTo(map);me.setLatLng([p.lat,p.lng]);
+  if(!draw.f){map.setView([p.lat,p.lng],16);draw.f=1}else if(tracking)map.panTo([p.lat,p.lng],{animate:true})}
+}
+
+/* ===== Périodes & stats ===== */
+function periodRange(k,a,b){const n=new Date(),s=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),d=86400000;
+ if(k==='today')return{k,a:s,b:OPEN_END};if(k==='yday')return{k,a:s-d,b:s};
+ if(k==='7')return{k,a:s-6*d,b:OPEN_END};if(k==='30')return{k,a:s-29*d,b:OPEN_END};
+ if(k==='all')return{k,a:0,b:OPEN_END};return{k:'custom',a:a,b:b}}
+function stats(){
+ const pts=D.pts.filter(x=>x.t>=period.a&&x.t<=period.b);let m=0,mov=0;
+ for(let i=1;i<pts.length;i++){if(pts[i].s!==pts[i-1].s)continue;const d=dist(pts[i-1],pts[i]),dt=pts[i].t-pts[i-1].t;
+  if(dt>0&&d/(dt/1000)>60)continue; m+=d;if(dt>0&&d/(dt/1000)>0.5)mov+=dt}
+ const st=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b);
+ return{m,mov,stops:st.length,stopT:st.reduce((a,s)=>a+(s.end-s.start),0),uniq:new Set(st.map(s=>s.placeId)).size,pts}
+}
+
+/* ===== Interface ===== */
+let currentTab='live';
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');currentTab=b.dataset.t;render()});
+function periodBar(){const o=[['today',"Aujourd'hui"],['yday','Hier'],['7','7 jours'],['30','30 jours'],['all','Tout']];
+ const f=d=>new Date(Math.min(d,Date.now())).toISOString().slice(0,10);
+ return '<div class="row" style="margin-bottom:10px"><select onchange="setP(this.value)">'+o.map(x=>'<option value="'+x[0]+'"'+(period.k===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="custom"'+(period.k==='custom'?' selected':'')+'>Personnalisée</option></select>'+
+ '<input type="date" id="da" value="'+f(period.a||Date.now())+'" onchange="setC()"><input type="date" id="db" value="'+f(period.b)+'" onchange="setC()"></div>'}
+window.setP=v=>{if(v!=='custom'){period=periodRange(v);draw();render()}};
+window.setC=()=>{const a=new Date(document.getElementById('da').value+'T00:00:00').getTime(),b=new Date(document.getElementById('db').value+'T23:59:59').getTime();if(a&&b){period=periodRange('custom',a,b);draw();render()}};
+function periodStatsToday(){const o=period;period=periodRange('today');const m=stats().m;period=o;return m}
+/* ===== Bilan jour / semaine ===== */
+let bilanMode='day';
+window.setBM=m=>{bilanMode=m;render()};
+function series(mode){const n=mode==='week'?8:14,day=86400000,now=new Date(),sod=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+ const step=mode==='week'?7*day:day;let start;
+ if(mode==='week'){const dow=(new Date(sod).getDay()+6)%7;start=sod-dow*day-(n-1)*7*day}else start=sod-(n-1)*day;
+ const B=Array.from({length:n},(_,i)=>({t:start+i*step,m:0,k:0}));
+ for(let i=1;i<D.pts.length;i++){const a=D.pts[i-1],b=D.pts[i];if(a.s!==b.s)continue;const d=dist(a,b),dt=b.t-a.t;if(dt>0&&d/(dt/1000)>60)continue;
+  const j=Math.floor((b.t-start)/step);if(j>=0&&j<n)B[j].m+=d}
+ D.stops.forEach(x=>{const j=Math.floor((x.start-start)/step);if(j>=0&&j<n)B[j].k++});
+ return B}
+function chartCard(){const B=series(bilanMode),mx=Math.max(1,...B.map(x=>x.m)),tot=B.reduce((a,x)=>a+x.m,0),J=['D','L','M','M','J','V','S'];
+ const lab=x=>{const d=new Date(x.t);return bilanMode==='week'?('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2):J[d.getDay()]+(d.getDate())};
+ return '<div class="card"><div class="row" style="justify-content:space-between"><b>Distance par '+(bilanMode==='week'?'semaine':'jour')+'</b><span class="seg row" style="gap:4px"><button class="btn s'+(bilanMode==='day'?' on':'')+'" onclick="setBM(\'day\')">Jour</button><button class="btn s'+(bilanMode==='week'?' on':'')+'" onclick="setBM(\'week\')">Semaine</button></span></div>'+
+  '<div class="bars">'+B.map(x=>'<div class="c"><span>'+(x.m?(x.m/1000).toFixed(1):'')+'</span><i style="height:'+Math.round(x.m/mx*85)+'%"></i><span>'+lab(x)+'</span></div>').join('')+'</div>'+
+  '<div class="mut">Total : '+fmtKm(tot)+' · Moyenne : '+fmtKm(tot/B.length)+' / '+(bilanMode==='week'?'semaine':'jour')+' · '+B.reduce((a,x)=>a+x.k,0)+' arrêts</div></div>'}
+
+/* ===== Heures et zones actives ===== */
+function hoursCard(){const h=new Array(24).fill(0),v=new Array(24).fill(0);
+ D.stops.forEach(x=>h[new Date(x.start).getHours()]++);
+ const tot=h.map((x,i)=>x+v[i]),mx=Math.max(...tot);
+ if(!mx)return '<div class="card"><b>🕒 Heures les plus actives</b><div class="mut" style="margin-top:4px">Pas encore assez de données (arrêts).</div></div>';
+ const top=tot.map((x,i)=>[x,i]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>x[1]),topS=new Set(top);
+ return '<div class="card"><b>🕒 Heures les plus actives</b><div class="bars" style="height:90px">'+tot.map((x,i)=>'<div class="c"><i class="'+(topS.has(i)?'top':'')+'" style="height:'+Math.round(x/mx*100)+'%"></i><span>'+(i%3===0?i:'')+'</span></div>').join('')+'</div>'+
+  '<div class="mut">Pics : '+top.sort((a,b)=>a-b).map(i=>i+' h').join(', ')+' (arrêts, toutes données)</div></div>'}
+function zonesCard(){const m={},add=(x,k)=>{const key=Math.round(x.lat/0.005)+','+Math.round(x.lng/0.005),z=m[key]=m[key]||{lat:0,lng:0,n:0,s:0,v:0};z.lat+=x.lat;z.lng+=x.lng;z.n++;z[k]++};
+ D.stops.forEach(x=>add(x,'s'));
+ const Z=Object.values(m).map(z=>({lat:z.lat/z.n,lng:z.lng/z.n,s:z.s,v:z.v,n:z.n})).sort((a,b)=>b.n-a.n).slice(0,5);
+ if(!Z.length)return '<div class="card"><b>🔥 Zones les plus actives</b><div class="mut" style="margin-top:4px">Aucune donnée pour le moment.</div></div>';
+ return '<div class="card"><b>🔥 Zones les plus actives</b>'+Z.map((z,i)=>{const pl=findPlace(z,500);return '<div class="row" style="justify-content:space-between;margin-top:8px"><div><b>'+(i+1)+'. '+esc(pl?pname(pl):z.lat.toFixed(3)+', '+z.lng.toFixed(3))+'</b><div class="mut">'+z.s+' arrêt(s)</div></div><button class="btn s" onclick="goTo('+z.lat+','+z.lng+')">Voir</button></div>'}).join('')+'</div>'}
+
+const FOLD={};let SHOW_ALL_STOPS=false;
+const fold=(id,title,body,g)=>'<details class="card"'+(g?' data-g="'+g+'"':'')+(FOLD[id]?' open':'')+' ontoggle="foldT(this,\''+id+'\',\''+(g||'')+'\')"><summary><b>'+title+'</b></summary><div style="margin-top:8px">'+body+'</div></details>';
+window.foldT=(d,id,g)=>{FOLD[id]=d.open;if(d.open&&g)document.querySelectorAll('details[data-g="'+g+'"]').forEach(o=>{if(o!==d&&o.open)o.open=false})};
+window.toggleStops=()=>{SHOW_ALL_STOPS=!SHOW_ALL_STOPS;render()};
+function reliabilityCard(){
+ return fold('rel','🔋 Suivi fiable écran éteint','<div class="mut" style="margin:0 0 8px">Un assistant de 4 étapes règle la localisation, les notifications et la batterie (Infinix, Itel, Tecno, Xiaomi…).</div><div class="row"><button class="btn" onclick="openWizard()">🧭 Assistant de configuration</button></div>')}
+window.openSys=async()=>{try{await BG.openSettings()}catch(e){toast('Ouvrez : Réglages → Applications → Trace Me.')}};
+
+function render(){
+ const el=document.getElementById('panel');
+ if(currentTab==='live'){
+  const here=last&&findPlace(last,PLACE_R);
+  el.innerHTML='<div class="row" id="ctl" style="margin-bottom:10px"><button class="btn'+(tracking?' r':'')+'" onclick="'+(tracking?'stopTrack()':'startTrack()')+'">'+(tracking?'■ Arrêter le suivi':'▶ Démarrer le suivi')+'</button>'+(tracking?'<button class="btn s" onclick="togglePause()">'+(paused?'▶ Reprendre':'⏸ Pause')+'</button>':'')+
+  '<button class="btn r" onclick="sendSOS()">🆘 SOS</button></div>'+
+  (curStop?'<div class="card">🅿️ <b>À l\'arrêt</b> depuis '+fmtDur(curStop.end-curStop.start)+'<br><span class="mut">'+esc(curStop.name||'')+'</span></div>':'')+
+  (here?'<div class="card">📌 Lieu connu : <b>'+esc(here.name)+'</b> '+safetyTag(here)+'<br><span class="mut">'+visits(here).length+' visite(s)</span>'+nightNote(here)+'</div>':'')+
+  (tracking?'<div class="card mut">📡 '+(paused?'En pause':(lastSeen?'Dernière position reçue il y a '+(Date.now()-lastSeen<60000?'moins d\'1 min':fmtDur(Date.now()-lastSeen))+(Date.now()-lastSeen>300000?' (normal si vous êtes à l\'arrêt)':''):'En attente du premier signal GPS…'))+'</div>':'')+
+  (native&&!viewing?reliabilityCard():'');
+ }
+ if(currentTab==='stops'){
+  const stAll=D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).slice().sort((a,b)=>b.start-a.start),st=SHOW_ALL_STOPS?stAll:stAll.slice(0,1);
+  el.innerHTML=periodBar()+(window.__all=D.stops.slice().sort((a,b)=>a.start-b.start),'')+(st.length?st.map(s=>{const p=D.places.find(x=>x.id===s.placeId)||{};
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc((p.icon||'📍')+' '+(s.name||'Arrêt'))+'</b>'+safetyTag(p)+'</div>'+(p.note?'<div class="mut">📝 '+esc(p.note)+'</div>':'')+'<div class="mut">'+fmtDT(s.start)+' · '+fmtDur(s.end-s.start)+'</div>'+tripLine(s)+
+   '<div class="row" style="margin-top:6px"><button class="btn s" onclick="goTo('+s.lat+','+s.lng+')">Voir</button><button class="btn s" onclick="rtFromStop(\''+s.id+'\')">🧭 Itinéraire</button><button class="btn s" onclick="delStop(\''+s.id+'\')">Supprimer</button></div></div>'}).join('')+(stAll.length>1?'<div class="row"><button class="btn s" onclick="toggleStops()">'+(SHOW_ALL_STOPS?'Masquer les autres':'Voir les autres ('+(stAll.length-1)+')')+'</button></div>':''):'<div class="mut">Aucun arrêt sur cette période. Un arrêt est enregistré après 1 minute d\'immobilité.</div>');
+ }
+ if(currentTab==='stats'){
+  const s=stats();
+  el.innerHTML=periodBar()+'<div class="grid"><div class="card"><div class="mut">Distance parcourue</div><div class="big">'+fmtKm(s.m)+'</div></div>'+
+  '<div class="card"><div class="mut">Temps en mouvement</div><div class="big">'+fmtDur(s.mov)+'</div></div>'+
+  '<div class="card"><div class="mut">Arrêts</div><div class="big">'+s.stops+'</div></div>'+
+  '<div class="card"><div class="mut">Temps à l\'arrêt</div><div class="big">'+fmtDur(s.stopT)+'</div></div>'+
+  '<div class="card"><div class="mut">Lieux différents</div><div class="big">'+s.uniq+'</div></div>'+
+  '<div class="card"><div class="mut">Points GPS</div><div class="big">'+s.pts.length+'</div></div></div>'+
+  chartCard()+hoursCard()+zonesCard()+
+  '<div class="card"><b>Données</b><div class="mut" style="margin:4px 0 8px">'+(D.lastBackup?'Dernière sauvegarde : '+fmtDT(D.lastBackup):'Aucune sauvegarde pour le moment')+'</div>'+
+  '<div class="row"><button class="btn s" onclick="exportJ()">💾 Sauvegarder</button><button class="btn s" onclick="restoreJ()">📂 Restaurer</button><button class="btn s" onclick="exportFile(\'gpx\')">🗺 GPX</button><button class="btn s" onclick="exportFile(\'csv\')">📄 CSV</button><button class="btn s" onclick="dlArea()">📥 Carte hors ligne</button><button class="btn s" onclick="resetAll()">Tout effacer</button></div>'+
+  '<div class="mut" style="margin-top:6px">Carte hors ligne : zoomez d\'abord sur la zone voulue (onglet Suivi), puis téléchargez. Les zones déjà vues sont aussi gardées automatiquement.</div></div>';
+ }
+ if(currentTab==='places'){
+  el.innerHTML=D.places.length?D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).map(p=>{const vs=visits(p),lastV=vs.length?vs[vs.length-1].start:null;
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(pname(p))+'</b>'+safetyTag(p)+'</div>'+
+   '<div class="mut">'+vs.length+' visite(s)'+(lastV?' · dernière : '+fmtDT(lastV):'')+'</div>'+(p.note?'<div style="margin-top:4px">📝 '+esc(p.note)+'</div>':'')+
+   '<div class="row" style="margin-top:6px"><select onchange="setIcon(\''+p.id+'\',this.value)">'+ICONS.map(k=>'<option value="'+k+'"'+((p.icon||'📍')===k?' selected':'')+'>'+k+'</option>').join('')+'</select><select onchange="setSafe(\''+p.id+'\',this.value)">'+['na','ok','warn','bad'].map(k=>'<option value="'+k+'"'+((p.safety||'na')===k?' selected':'')+'>'+SAF[k][0]+'</option>').join('')+'</select>'+
+   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="editNote(\''+p.id+'\')">📝 Note</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button></div></div>'}).join(''):'<div class="mut">Aucun lieu pour le moment.</div>';
+ }
+}
+window.goTo=(a,b)=>{if(map)map.setView([a,b],17)};
+const _render=render;
+render=function(){_render();
+ const el=document.getElementById('panel');
+ if(viewing&&currentTab==='live'){const c=document.getElementById('ctl');if(c)c.outerHTML=viewCard()}
+ if(currentTab==='acct')el.innerHTML=acctPanel();
+ if(currentTab==='team')el.innerHTML=teamPanel();
+ if(currentTab==='team'&&_pt!=='team')teamFit=false;_pt=currentTab;
+ if(!viewing)drawTeam();else clearTeam();};
+window.delStop=id=>{if(confirm('Supprimer cet arrêt ?')){D.stops=D.stops.filter(s=>s.id!==id);save();draw();render()}};
+window.setIcon=(id,v)=>{const p=D.places.find(x=>x.id===id);p.icon=v;save();draw();render()};
+window.editNote=id=>{const p=D.places.find(x=>x.id===id),n=prompt('Note sur ce lieu (ex. parking payant, client régulier)',p.note||'');if(n!==null){p.note=n.trim();save();draw();render()}};
+window.setSafe=(id,v)=>{const p=D.places.find(x=>x.id===id);p.safety=v;save();draw();render()};
+window.renamePlace=id=>{const p=D.places.find(x=>x.id===id),n=prompt('Nom du lieu',p.name);if(n){p.name=n;D.stops.forEach(s=>{if(s.placeId===id)s.name=n});save();draw();render()}};
+window.exportJ=async()=>{
+ const data=JSON.stringify(D),fn='trace-me-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json';
+ try{
+  if(native){
+   await FS.writeFile({path:fn,data,directory:'CACHE',encoding:'utf8'});
+   const r=await FS.getUri({path:fn,directory:'CACHE'});
+   await SH.share({title:'Trace Me',url:r.uri});
+  }else{const b=new Blob([data],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
+  D.lastBackup=Date.now();save();render();
+ }catch(e){toast('Export impossible : '+esc(e.message||e))}};
+window.restoreJ=()=>document.getElementById('rf').click();
+document.getElementById('rf').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+ try{const j=JSON.parse(await f.text());if(!j||!Array.isArray(j.pts)||!Array.isArray(j.stops)||!Array.isArray(j.places))throw new Error('fichier invalide');
+  if(confirm('Restaurer '+j.pts.length+' points, '+j.stops.length+' arrêts, '+j.places.length+' lieux ?\nOK = remplace les données actuelles.')){
+   const u0=D.uid;D=Object.assign({pts:[],stops:[],places:[],sess:0},j);D.uid=u0;D.wasTracking=tracking;last=null;anchor=null;curStop=null;save();draw();render();toast('✅ Données restaurées.');if(window.resetRemote)resetRemote()}}
+ catch(err){toast('Restauration impossible : '+esc(err.message||err))}
+ e.target.value=''};
+window.resetAll=()=>{if(confirm('Effacer toutes les données ?')){D={pts:[],stops:[],places:[],sess:0};save();draw();render()}};
+window.startTrack=startTrack;window.stopTrack=stopTrack;
+window.togglePause=()=>{if(!tracking)return;
+ if(!paused){paused=true;closeStop();anchor=null;last=null;setSt('Suivi en pause ⏸');setAlert(null)}
+ else{paused=false;D.sess++;save();setSt('Suivi actif')}
+ render()};
+
+/* ===== Comptes, synchronisation et mode administrateur (Firebase) ===== */
+const FBC=window.FB_CONFIG||{};
+const FB_OK=!!(FBC.apiKey&&FBC.databaseURL&&window.firebase&&firebase.auth&&firebase.database);
+let FOLLOW={},GRANTS={},EVLOG=[],evRefs={},profRefs={},zst={},myInvite=null,followRef=null,grantsRef=null,zonesRef=null,vzonesRef=null,evSeen=+((()=>{try{return localStorage.getItem('tm_evseen')}catch(e){return 0}})()||Date.now()),fbAuth=null,fbDb=null,ME=null,IS_ADMIN=false,TEAM={},REAL=null,liveRef=null,liveMarker=null,viewLive=null,teamLayer=null,teamFit=false,syncBusy=false,lastLive=0,teamRef=null,viewsRef=null,MYVIEWS=[],syncMsg='';
+const TS=()=>firebase.database.ServerValue.TIMESTAMP;
+const myName=()=>D.profileName||(ME&&(ME.displayName||(ME.email||'').split('@')[0]))||'Utilisateur';
+const ago=t=>{const d=Date.now()-t;return d<60000?'à l\'instant':'il y a '+fmtDur(d)};
+function toMap(a,k){return a.length?JSON.parse(JSON.stringify(Object.fromEntries(a.map(x=>[String(x[k]),x])))):null}
+function todayStats(){const o=period;period=periodRange('today');const s=stats();period=o;return{m:Math.round(s.m),stops:s.stops}}
+
+function fbInit(){
+ if(!FB_OK)return;
+ try{
+  firebase.initializeApp(FBC);fbAuth=firebase.auth();fbDb=firebase.database();
+  fbAuth.onAuthStateChanged(async u=>{
+   ME=u;IS_ADMIN=false;stopListeners();
+   if(!u){updateNav();if(!D.noAuth)showAuth('signin');render();return}
+   if(D.uid&&D.uid!==u.uid){
+    if(confirm('Ce téléphone contient les données d\'un autre compte.\nOK = les effacer et repartir à zéro.\nAnnuler = se déconnecter.')){D={pts:[],stops:[],places:[],sess:0};D.sp=0}
+    else{fbAuth.signOut();return}}
+   D.uid=u.uid;D.noAuth=true;save();hideAuth();
+   try{const s=await fbDb.ref('admins/'+u.uid).get();IS_ADMIN=s.val()===true}catch(e){}
+   updateNav();
+   if(IS_ADMIN)listenTeam();
+   listenMyViews();listenFollowing();listenGrants();listenMyZones();v5Login();v53Login();v54Login();v60Login();
+   await pushProfile();cloudTick(true);render();
+  });
+  setInterval(()=>cloudTick(false),60000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cloudTick(false)});
+ }catch(e){showErr('Firebase : '+(e.message||e))}
+}
+function stopListeners(){
+ try{teamRef&&teamRef.off();viewsRef&&viewsRef.off();followRef&&followRef.off();grantsRef&&grantsRef.off();zonesRef&&zonesRef.off();
+  Object.values(profRefs).forEach(r=>r.off());Object.values(evRefs).forEach(r=>r.off())}catch(e){}
+ v5Logout();teamRef=viewsRef=followRef=grantsRef=zonesRef=null;profRefs={};evRefs={};TEAM={};MYVIEWS=[];FOLLOW={};GRANTS={};MYZONES={};EVLOG=[];zst={};myInvite=null}
+function updateNav(){const n=document.getElementById('navTeam');if(n){n.style.display=ME?'':'none';n.innerHTML='<span style="display:block;font-size:19px;line-height:20px">👥</span>'+(IS_ADMIN?'Équipe':'Suivis')}}
+function listenTeam(){teamRef=fbDb.ref('profiles');teamRef.on('value',s=>{TEAM=s.val()||{};Object.keys(TEAM).forEach(attachEvents);drawTeam();if(currentTab==='team'&&!viewing)render()},e=>toast('Équipe : '+esc(e.message)))}
+function listenFollowing(){followRef=fbDb.ref('following/'+ME.uid);followRef.on('value',s=>{FOLLOW=s.val()||{};
+ Object.keys(FOLLOW).forEach(attachProfile);
+ if(!IS_ADMIN)Object.keys(profRefs).forEach(u=>{if(!FOLLOW[u]){profRefs[u].off();delete profRefs[u];delete TEAM[u]}});
+ if(currentTab==='team'&&!viewing)render()},()=>{})}
+function attachProfile(u){if(IS_ADMIN||profRefs[u])return;const r=fbDb.ref('profiles/'+u);profRefs[u]=r;
+ r.on('value',s=>{if(s.val()){TEAM[u]=s.val();attachEvents(u)}drawTeam();if(currentTab==='team'&&!viewing)render()},
+  ()=>{r.off();delete profRefs[u];delete TEAM[u];fbDb.ref('following/'+ME.uid+'/'+u).remove().catch(()=>{})})}
+function attachEvents(u){if(!fbDb||!ME||u===ME.uid||evRefs[u])return;const r=fbDb.ref('events/'+u).limitToLast(10);evRefs[u]=r;
+ r.on('child_added',s=>{const e=s.val();if(!e)return;e.uid=u;e.id=s.key;if(EVLOG.some(x=>x.id===e.id))return;
+  EVLOG.push(e);EVLOG.sort((a,b)=>b.t-a.t);EVLOG=EVLOG.slice(0,30);
+  if(e.t>evSeen){evSeen=e.t;try{localStorage.setItem('tm_evseen',String(evSeen))}catch(_){}announce(e)}
+  if(currentTab==='team'&&!viewing)render()},()=>{delete evRefs[u]})}
+function evName(e){const p=TEAM[e.uid];return (p&&(p.name||p.email))||(FOLLOW[e.uid]&&FOLLOW[e.uid].name)||'Un suivi'}
+function evText(e){const n=evName(e);return e.type==='sos'?'🆘 SOS de '+n:(e.type==='enter'?'📍 '+n+' est arrivé(e) : ':'📍 '+n+' a quitté : ')+(e.zone||'')}
+function announce(e){
+ if(e.type==='sos'){const a=document.getElementById('alert');if(a){a.className='bad';a.textContent='🆘 SOS de '+evName(e)+' — touchez pour voir sa position';a.onclick=()=>{a.className='';a.onclick=function(){this.className=''};if(map)map.setView([e.lat,e.lng],17)}}
+  if(navigator.vibrate)navigator.vibrate([500,200,500,200,500])}
+ notify(e.type==='sos'?'🆘 Alerte SOS':'Zone d\'alerte',esc(evText(e)),{ev:1})}
+function listenGrants(){grantsRef=fbDb.ref('grants/'+ME.uid);grantsRef.on('value',s=>{GRANTS=s.val()||{};if(currentTab==='acct')render()},()=>{})}
+function listenMyZones(){zonesRef=fbDb.ref('zones/'+ME.uid);zonesRef.on('value',s=>{MYZONES=s.val()||{};zst={};if(!viewing)draw();if(currentTab==='acct')render()},()=>{})}
+function listenMyViews(){viewsRef=fbDb.ref('views/'+ME.uid).limitToLast(10);viewsRef.on('value',s=>{MYVIEWS=Object.values(s.val()||{}).sort((a,b)=>b.t-a.t);if(currentTab==='acct')render()},()=>{})}
+
+async function pushProfile(){
+ if(!ME||!fbDb||viewing)return;
+ const share=D.share!==false,st=todayStats();
+ try{await fbDb.ref('profiles/'+ME.uid).update({email:ME.email,name:myName(),lastSeen:TS(),tracking:!!(tracking&&!paused),share,cmdOk:!!D.cmdOk,ver:APP_VERSION,badges:badgeLevels(),tot:badgeTotals(),stats:{m:st.m,stops:st.stops,t:Date.now()}})}catch(e){}
+}
+function pushLive(p,force){
+ if(!ME||!fbDb||viewing||D.share===false||(!force&&Date.now()-lastLive<15000))return;lastLive=Date.now();
+ fbDb.ref('profiles/'+ME.uid+'/live').set({lat:p.lat,lng:p.lng,t:Date.now(),acc:p.acc||0}).catch(()=>{});
+ if(D.mapVisible)fbDb.ref('directory/'+ME.uid+'/pos').set({lat:p.lat,lng:p.lng,t:Date.now()}).catch(()=>{});
+}
+async function syncUp(){
+ if(!ME||!fbDb||viewing||syncBusy||D.share===false)return;syncBusy=true;
+ try{
+  const root=fbDb.ref('data/'+ME.uid),up={},sp=Math.min(D.sp||0,D.pts.length),batch=D.pts.slice(sp,sp+500);
+  batch.forEach(p=>{up['pts/'+p.t]={t:p.t,lat:p.lat,lng:p.lng,s:p.s}});
+  const hash=JSON.stringify([D.stops,D.places]);
+  if(hash!==syncUp.h){up.stops=toMap(D.stops,'id');up.places=toMap(D.places,'id')}
+  if(Object.keys(up).length){
+   await Promise.race([root.update(up),new Promise((_,r)=>setTimeout(()=>r(new Error('délai dépassé')),20000))]);
+   D.sp=sp+batch.length;syncUp.h=hash;D.lastSync=Date.now();save();syncMsg='';
+  }
+  await pushProfile();
+  if(batch.length===500){syncBusy=false;return syncUp()}
+ }catch(e){syncMsg='Synchronisation en attente : '+(e.message||e)}
+ finally{syncBusy=false;if(currentTab==='acct')render()}
+}
+function cloudTick(force){if(!ME||viewing)return;if(force||tracking||(D.pts.length>(D.sp||0)))syncUp();else pushProfile()}
+async function resetRemote(){D.sp=0;syncUp.h=null;if(ME&&fbDb&&!viewing){try{await fbDb.ref('data/'+ME.uid).remove()}catch(e){}cloudTick(true)}}
+
+/* ----- écran de connexion ----- */
+const AERR={'auth/email-already-in-use':'Cet e-mail a déjà un compte.','auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/wrong-password':'E-mail ou mot de passe incorrect.','auth/user-not-found':'E-mail ou mot de passe incorrect.','auth/weak-password':'Mot de passe trop court (6 caractères minimum).','auth/invalid-email':'Adresse e-mail invalide.','auth/network-request-failed':'Pas de connexion internet.','auth/too-many-requests':'Trop d\'essais, réessayez plus tard.','name':'Entrez votre nom.','consent':'Vous devez accepter le partage pour créer un compte.'};
+function showAuth(mode){
+ const a=document.getElementById('auth');if(!a)return;a.style.display='flex';const su=mode==='signup';
+ a.innerHTML='<h2 style="margin:6px 0">📍 Trace Me</h2><div class="mut">'+(su?'Créer un compte':'Connexion')+'</div>'+
+ (su?'<input type="text" id="an" placeholder="Votre nom" autocomplete="name">':'')+
+ '<input type="email" id="ae" placeholder="E-mail" autocomplete="email"><input type="password" id="ap" placeholder="Mot de passe" autocomplete="'+(su?'new-password':'current-password')+'">'+
+ (su?'<label class="mut" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ac" style="margin-top:3px"><span>J\'accepte que mes trajets, arrêts, lieux et ma position en direct soient visibles par l\'administrateur de mon équipe. Je pourrai couper ce partage à tout moment dans l\'onglet Compte, et je verrai qui consulte mon compte.</span></label>':'')+
+ '<div id="aerr" style="color:#ffd23f;min-height:18px;font-size:13px"></div>'+
+ '<button class="btn" onclick="doAuth(\''+(su?'signup':'signin')+'\')">'+(su?'Créer le compte':'Se connecter')+'</button>'+
+ '<button class="btn s" onclick="showAuth(\''+(su?'signin':'signup')+'\')">'+(su?'J\'ai déjà un compte':'Créer un compte')+'</button>'+
+ (su?'':'<button class="btn s" onclick="resetPw()">Mot de passe oublié</button>')+
+ '<button class="btn s" onclick="skipAuth()">Continuer sans compte</button>'}
+function hideAuth(){const a=document.getElementById('auth');if(a){a.style.display='none';a.innerHTML=''}}
+window.showAuth=showAuth;
+window.skipAuth=()=>{D.noAuth=true;save();hideAuth()};
+const gv=i=>(document.getElementById(i)||{}).value||'';
+window.doAuth=async mode=>{
+ const em=gv('ae').trim(),pw=gv('ap'),nm=gv('an').trim(),er=document.getElementById('aerr');
+ try{er.textContent='';
+  if(mode==='signup'){
+   if(!nm)throw{code:'name'};if(!document.getElementById('ac').checked)throw{code:'consent'};
+   D.profileName=nm;D.share=true;
+   const c=await fbAuth.createUserWithEmailAndPassword(em,pw);
+   try{await c.user.updateProfile({displayName:nm})}catch(e){}
+   await fbDb.ref('profiles/'+c.user.uid).update({name:nm,email:em,created:TS(),consent:{t:TS()}});
+  }else await fbAuth.signInWithEmailAndPassword(em,pw);
+ }catch(e){er.textContent=AERR[e.code]||('Erreur : '+(e.message||e.code))}};
+window.resetPw=async()=>{const em=gv('ae').trim(),er=document.getElementById('aerr');if(!em){er.textContent='Entrez votre e-mail ci-dessus.';return}
+ try{await fbAuth.sendPasswordResetEmail(em);er.textContent='E-mail de réinitialisation envoyé.'}catch(e){er.textContent=AERR[e.code]||e.message}};
+window.logout=async()=>{if(viewing)exitView();if(confirm('Se déconnecter ? Vos données restent sur ce téléphone.')){await dropToken();try{await fbAuth.signOut()}catch(e){}}};
+window.setShare=v=>{D.share=!!v;save();if(ME){fbDb.ref('profiles/'+ME.uid).update({share:D.share});if(D.share)cloudTick(true);else fbDb.ref('profiles/'+ME.uid+'/live').remove().catch(()=>{})}render()};
+window.syncNow=()=>{toast('Synchronisation…');cloudTick(true)};
+
+/* ----- onglet Compte ----- */
+function sosCard(){return '<div class="card"><b>🆘 Alerte SOS</b><div class="mut" style="margin:4px 0 8px">Envoie votre position à vos suiveurs et ouvre le partage (WhatsApp, SMS…) pour prévenir quelqu\'un.</div><button class="btn r" onclick="sendSOS()">🆘 Envoyer un SOS</button></div>'}
+
+/* ----- onglet Équipe (administrateur) ----- */
+function teamList(){return Object.entries(TEAM).filter(([u])=>!ME||u!==ME.uid).map(([u,p])=>({uid:u,...p})).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0))}
+function evCard(){const L=EVLOG.slice(0,6);if(!L.length)return '';
+ return '<div class="card"><b>🔔 Dernières alertes</b>'+L.map(e=>'<div class="row" style="justify-content:space-between;margin-top:6px"><div class="mut" style="flex:1">'+esc(evText(e))+'<br>'+ago(e.t)+'</div>'+(e.lat?'<button class="btn s" onclick="goTo('+e.lat+','+e.lng+')">Voir</button>':'')+'</div>').join('')+'</div>'}
+let TM={},_pt='';
+function badgeIcons(L){return L?BADGES.filter(b=>L[b.k]>0).map(b=>b.ic+TIER_IC[L[b.k]-1]).join(' '):''}
+function clearTeam(){if(teamLayer)teamLayer.clearLayers();TM={}}
+window.fitTeam=()=>{teamFit=false;drawTeam()};
+function drawTeam(){
+ if(!map||viewing||!ME)return;
+ if(!teamLayer)teamLayer=L.layerGroup().addTo(map);
+ const pts=[],seen={};
+ teamList().forEach(p=>{
+  if(p.share===false||!p.live||Date.now()-p.live.t>24*3600000)return;
+  const fresh=Date.now()-p.live.t<5*60000,col=(fresh||isOn(DIR[p.uid]))?'#4da3ff':'#f5b041',ic=badgeIcons(p.badges||(DIR[p.uid]&&DIR[p.uid].badges)),label='<b>'+esc(p.name||'?')+'</b>'+(fresh?'':' · '+ago(p.live.t))+(ic?'<br>'+ic:''),ll=[p.live.lat,p.live.lng];
+  seen[p.uid]=1;let m=TM[p.uid];
+  if(!m){m=TM[p.uid]=L.circleMarker(ll,{radius:9,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
+  else{m.setLatLng(ll);m.setTooltipContent(label)}
+  m.setStyle({fillColor:col});pts.push(ll)});
+
+ // personnes qui ont choisi « visible sur la carte » (option de leur compte)
+ Object.entries(DIR).forEach(([u,d])=>{
+  if(u===ME.uid||seen[u]||!d||!d.pos||Date.now()-d.pos.t>24*3600000)return;
+  const ll=[d.pos.lat,d.pos.lng],fresh=Date.now()-d.pos.t<5*60000,ic=badgeIcons(d.badges),label='<b>'+esc(d.name||'?')+'</b> · '+(d.score||0)+' pts'+(fresh?'':' · '+ago(d.pos.t))+(ic?'<br>'+ic:'');
+  seen[u]=1;let m=TM[u];
+  if(!m){m=TM[u]=L.circleMarker(ll,{radius:8,color:'#fff',weight:2,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top'}).addTo(teamLayer)}
+  else{m.setLatLng(ll);m.setTooltipContent(label)}
+  m.setStyle({fillColor:(fresh||isOn(d))?'#4da3ff':'#f5b041'});pts.push(ll)});
+ Object.keys(TM).forEach(u=>{if(!seen[u]){teamLayer.removeLayer(TM[u]);delete TM[u]}});
+ if(pts.length&&!teamFit){map.fitBounds(pts,{padding:[40,40],maxZoom:15});teamFit=true}}
+setInterval(()=>{if(ME&&!viewing)drawTeam()},30000);
+
+/* ----- consultation d'un compte (impersonate, lecture seule) ----- */
+function viewCard(){const v=viewLive,Z=Object.entries(VZONES),E=EVLOG.filter(e=>e.uid===viewing.uid).slice(0,4);
+ return '<div class="card">👁 Vous consultez le compte de <b>'+esc(viewing.name)+'</b> (lecture seule).<div class="mut" style="margin-top:4px">'+(v?'Position en direct : '+ago(v.t)+' · ±'+(v.acc||0)+' m':'Position en direct indisponible.')+'</div>'+(v?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="goTo('+v.lat+','+v.lng+')">📍 Voir sur la carte</button></div>':'')+'<div class="row" style="margin-top:8px">'+cmdButtons(viewing.uid)+'</div></div>'+
+ '<div class="card"><b>📍 Zones d\'alerte</b>'+(Z.length?Z.map(([id,z])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><div>'+esc(z.name)+'<div class="mut">'+(z.r||150)+' m</div></div><button class="btn s" onclick="delZone(\''+viewing.uid+'\',\''+id+'\')">Supprimer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Aucune zone.</div>')+
+ '<div class="row" style="margin-top:8px"><button class="btn s" onclick="addZone()">➕ Ajouter (au centre de la carte)</button></div><div class="mut" style="margin-top:4px">Déplacez la carte sur le lieu voulu, puis appuyez. La personne en est informée et reçoit la liste dans son onglet Compte.</div></div>'+
+ (E.length?'<div class="card"><b>🔔 Alertes récentes</b>'+E.map(e=>'<div class="mut" style="margin-top:6px">'+esc(evText(e))+' · '+ago(e.t)+'</div>').join('')+'</div>':'')}
+function showVbar(){const b=document.getElementById('vbar');b.style.display='flex';b.innerHTML='<span>👁 Compte de '+esc(viewing.name)+' · lecture seule</span><button class="btn" style="padding:6px 12px" onclick="exitView()">Quitter</button>'}
+window.enterView=async uid=>{
+ if(!fbDb||!ME||!(IS_ADMIN||FOLLOW[uid]))return;if(viewing)exitView();if(tracking){toast('Arrêtez votre suivi avant de consulter un compte.');return}
+ toast('Chargement du compte…');
+ try{
+  const since=String(Date.now()-60*86400000),R=p=>fbDb.ref('data/'+uid+'/'+p);
+  const [p,s,pl]=await Promise.all([R('pts').orderByKey().startAt(since).get(),R('stops').get(),R('places').get()]);
+  const arr=x=>x.exists()?Object.values(x.val()):[];
+  const nm=(TEAM[uid]&&(TEAM[uid].name||TEAM[uid].email))||uid;
+  REAL=D;D={pts:arr(p).sort((a,b)=>a.t-b.t),stops:arr(s),places:arr(pl),sess:0};viewing={uid,name:nm};
+  fbDb.ref('views/'+uid).push({by:ME.uid,name:myName(),t:TS()}).catch(()=>{});
+  liveRef=fbDb.ref('profiles/'+uid+'/live');liveRef.on('value',sn=>{viewLive=sn.val();showLiveMarker();if(currentTab==='live')render()});
+  vzonesRef=fbDb.ref('zones/'+uid);vzonesRef.on('value',sn=>{VZONES=sn.val()||{};draw();if(currentTab==='live')render()},()=>{});
+  clearTeam();period=periodRange('today');currentTab='live';
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='live'));
+  showVbar();draw();render();
+  if(map&&D.pts.length){const l=D.pts.slice(-300).map(x=>[x.lat,x.lng]);map.fitBounds(l,{padding:[30,30],maxZoom:16})}
+ }catch(e){toast('Impossible de charger : '+esc(e.message||e))}};
+window.exitView=()=>{if(!viewing)return;try{liveRef&&liveRef.off();vzonesRef&&vzonesRef.off()}catch(e){}liveRef=null;vzonesRef=null;VZONES={};viewLive=null;
+ if(liveMarker&&map){map.removeLayer(liveMarker)}liveMarker=null;
+ D=REAL;REAL=null;viewing=null;document.getElementById('vbar').style.display='none';period=periodRange('today');draw();render()};
+function showLiveMarker(){if(!map||!viewing)return;if(!viewLive){if(liveMarker){map.removeLayer(liveMarker);liveMarker=null}return}
+ if(!liveMarker)liveMarker=L.circleMarker([viewLive.lat,viewLive.lng],{radius:10,color:'#fff',weight:3,fillColor:'#ff8c00',fillOpacity:1}).addTo(map);
+ liveMarker.setLatLng([viewLive.lat,viewLive.lng])}
+/* actions interdites en lecture seule */
+['startTrack','stopTrack','togglePause','delStop','setSafe','setIcon','editNote','renamePlace','vtcReport','resetAll','restoreJ'].forEach(n=>{const f=window[n];if(!f)return;
+ window[n]=function(){if(viewing){toast('Lecture seule : action impossible.');return}return f.apply(this,arguments)}});
+{const r0=window.resetAll;
+ window.resetAll=function(){if(viewing)return r0();r0();if(!D.pts.length&&!D.stops.length)resetRemote()}}
+function checkZones(p){
+ if(!ME||!fbDb||viewing||D.share===false)return;
+ for(const id of Object.keys(MYZONES)){const z=MYZONES[id],r=z.r||150,was=zst[id],d=dist(z,p),inside=was?d<=r*1.3:d<=r;zst[id]=inside;
+  if(was===undefined||was===inside)continue;
+  fbDb.ref('events/'+ME.uid).push({type:inside?'enter':'exit',zone:z.name||'Zone',zid:id,lat:p.lat,lng:p.lng,t:Date.now()}).catch(()=>{});pushNotify({type:'zone',zone:z.name||'Zone',enter:inside});
+  toast('📍 '+(inside?'Arrivée':'Départ')+' : '+esc(z.name||'Zone')+' (signalé à vos suiveurs)')}}
+window.checkZones=checkZones;
+
+/* ----- invitations : l'utilisateur suivi donne un code, le suiveur l'entre ----- */
+const CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const fmtCode=c=>c.slice(0,4)+'-'+c.slice(4);
+window.makeInvite=async()=>{if(!ME)return;const a=new Uint32Array(8);crypto.getRandomValues(a);const code=Array.from(a,x=>CH[x%CH.length]).join(''),exp=Date.now()+86400000;
+ try{await fbDb.ref('invites/'+code).set({uid:ME.uid,name:myName(),exp});myInvite={code,exp};render()}catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.cancelInvite=async()=>{if(myInvite){try{await fbDb.ref('invites/'+myInvite.code).remove()}catch(e){}myInvite=null;render()}};
+window.shareInvite=async()=>{if(!myInvite)return;
+ const text='Trace Me : '+myName()+' vous invite à le/la suivre.\nCode : '+fmtCode(myInvite.code)+' (valable 24 h)\nOuvrez Trace Me > onglet Suivis > « J\'ai un code ». En l\'utilisant, vous pourrez voir sa position et ses trajets, avec son accord.';
+ try{if(SH)await SH.share({title:'Invitation Trace Me',text});else if(navigator.share)await navigator.share({title:'Invitation Trace Me',text});else{await navigator.clipboard.writeText(text);toast('Invitation copiée.')}}catch(e){}};
+window.useCode=async()=>{if(!ME){toast('Connectez-vous d\'abord.');return}
+ const code=gv('cin').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==8){toast('Code invalide (8 caractères).');return}
+ try{const v=(await fbDb.ref('invites/'+code).get()).val();
+  if(!v||v.exp<Date.now()){toast('Code invalide ou expiré.');return}
+  if(v.uid===ME.uid){toast('C\'est votre propre code.');return}
+  if(!confirm('Suivre '+v.name+' ?\n'+v.name+' a accepté de partager sa position et ses trajets avec vous.'))return;
+  await fbDb.ref('grants/'+v.uid+'/'+ME.uid).set({code,name:myName(),t:TS()});
+  await fbDb.ref('following/'+ME.uid+'/'+v.uid).set({name:v.name,t:TS()});
+  toast('✅ Vous suivez maintenant '+esc(v.name))}catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.revoke=async fid=>{if(!confirm('Retirer cette personne ? Elle ne verra plus vos données.'))return;try{await fbDb.ref('grants/'+ME.uid+'/'+fid).remove()}catch(e){toast(esc(e.message))}};
+window.unfollow=async u=>{if(!confirm('Ne plus suivre cette personne ?'))return;if(viewing)exitView();
+ try{await fbDb.ref('grants/'+u+'/'+ME.uid).remove()}catch(e){}try{await fbDb.ref('following/'+ME.uid+'/'+u).remove()}catch(e){}
+ if(profRefs[u]){profRefs[u].off();delete profRefs[u]}delete TEAM[u];render()};
+
+/* ----- SOS ----- */
+window.sendSOS=async()=>{
+ if(viewing){toast('Lecture seule : action impossible.');return}
+ if(!confirm('Envoyer une alerte SOS avec votre position ?'))return;
+ let p=last;
+ if(!p&&navigator.geolocation){try{p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude,acc:x.coords.accuracy}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){}}
+ if(!p){toast('Position introuvable. Activez le GPS et réessayez.');return}
+ if(ME&&fbDb){try{await fbDb.ref('events/'+ME.uid).push({type:'sos',lat:p.lat,lng:p.lng,t:Date.now()});pushLive(p,true);pushNotify({type:'sos',lat:p.lat,lng:p.lng});toast('🆘 Alerte envoyée à vos suiveurs.')}catch(e){toast('Envoi impossible : '+esc(e.message||e))}}
+ const text='🆘 SOS — j\'ai besoin d\'aide. Ma position : https://maps.google.com/?q='+p.lat+','+p.lng;
+ try{if(SH)await SH.share({title:'SOS',text});else if(navigator.share)await navigator.share({title:'SOS',text})}catch(e){}};
+
+/* ----- zones d'alerte posées sur le compte consulté ----- */
+window.addZone=async()=>{if(!viewing||!map)return;const ct=map.getCenter(),nm=prompt('Nom de la zone (ex. École, Domicile)\nLa zone sera centrée sur le milieu de la carte.','');if(!nm)return;
+ const r=Math.max(50,Math.min(2000,+prompt('Rayon en mètres (50 à 2000)','150')||150));
+ try{await fbDb.ref('zones/'+viewing.uid).push({name:nm.trim().slice(0,40),lat:+ct.lat.toFixed(6),lng:+ct.lng.toFixed(6),r,by:myName(),t:Date.now()});toast('Zone ajoutée. '+esc(viewing.name)+' en est informé(e).')}catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.delZone=async(uid,id)=>{if(!confirm('Supprimer cette zone ?'))return;try{await fbDb.ref('zones/'+uid+'/'+id).remove()}catch(e){toast(esc(e.message))}};
+
+/* ----- export GPX / CSV de la période affichée ----- */
+function periodPts(){return D.pts.filter(x=>x.t>=period.a&&x.t<=period.b)}
+function gpxText(){const bs={};periodPts().forEach(x=>(bs[x.s]=bs[x.s]||[]).push(x));const q=s=>String(s).replace(/[<>&"]/g,'');
+ return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Trace Me" xmlns="http://www.topografix.com/GPX/1/1">\n'+
+  D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).map(s=>'<wpt lat="'+s.lat+'" lon="'+s.lng+'"><time>'+new Date(s.start).toISOString()+'</time><name>'+q(s.name||'Arrêt')+'</name></wpt>').join('\n')+'\n'+
+  Object.values(bs).map(a=>'<trk><trkseg>'+a.map(x=>'<trkpt lat="'+x.lat+'" lon="'+x.lng+'"><time>'+new Date(x.t).toISOString()+'</time></trkpt>').join('')+'</trkseg></trk>').join('\n')+'\n</gpx>'}
+function csvText(){return 'type,date_heure,lat,lng,detail\n'+periodPts().map(x=>'point,'+new Date(x.t).toISOString()+','+x.lat+','+x.lng+',session '+x.s).join('\n')+'\n'+
+ D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).map(s=>'arret,'+new Date(s.start).toISOString()+','+s.lat+','+s.lng+',"'+String(s.name||'').replace(/"/g,'""')+' ('+Math.round((s.end-s.start)/60000)+' min)"').join('\n')}
+window.exportFile=async kind=>{
+ const who=viewing?viewing.name.replace(/[^A-Za-z0-9]+/g,'-'):'moi',fn='trace-me-'+who+'-'+new Date().toISOString().slice(0,10)+'.'+kind,data=kind==='gpx'?gpxText():csvText();
+ try{
+  if(native){await FS.writeFile({path:fn,data,directory:'CACHE',encoding:'utf8'});const r=await FS.getUri({path:fn,directory:'CACHE'});await SH.share({title:'Trace Me',url:r.uri})}
+  else{const b=new Blob([data],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click()}
+ }catch(e){toast('Export impossible : '+esc(e.message||e))}};
+/* ===== v5 : mise à jour sans réinstaller, veille automatique, commandes, messages, notifications ===== */
+const APP_VERSION=window.__BV;
+const UP=plug('CapacitorUpdater'),RING=plug('Ring'),PN=plug('PushNotifications');
+const SITE=(FBC.SITE_URL||'').replace(/\/+$/,'');
+const PUSH_ON=!!(native&&FBC.PUSH&&SITE);
+const AUTO_START_M=100,AUTO_STOP_MS=10*60000;
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const vNum=v=>String(v||'0').split('.').map(x=>+x||0);
+function vNewer(a,b){const x=vNum(a),y=vNum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+if(UP){try{UP.notifyAppReady()}catch(e){}}
+
+/* ----- 1. mise à jour sans réinstaller ----- */
+let UPD=null,updBusy=false;
+async function checkUpdate(manual){
+ if(!native){if(manual)toast('La version web est toujours à jour.');return}
+ if(!SITE){if(manual)toast('Adresse du site non configurée (SITE_URL).');return}
+ try{
+  const r=await fetch(SITE+'/update/version.json?t='+Date.now(),{cache:'no-store'}),j=await r.json();
+  if(j&&j.version&&j.url&&vNewer(j.version,APP_VERSION)){UPD=j;toast('🆕 Mise à jour '+esc(j.version)+' disponible : onglet Compte.');if(currentTab==='acct')render()}
+  else{UPD=null;if(manual)toast('✅ Vous avez la dernière version ('+APP_VERSION+').');if(currentTab==='acct')render()}
+ }catch(e){if(manual)toast('Vérification impossible : '+esc(e.message||e))}}
+window.checkUpdate=checkUpdate;
+window.installUpdate=async()=>{
+ if(!UPD||updBusy)return;
+ if(tracking&&!confirm('Le suivi va redémarrer quelques secondes. Continuer ?'))return;
+ updBusy=true;toast('Téléchargement de la mise à jour…');
+ try{await otaPrepare(UPD,true);toast('Installation…');setTimeout(()=>location.reload(),600)}
+ catch(e){updBusy=false;UPDERR=String(e.message||e);toast('Mise à jour impossible : '+esc(UPDERR));if(currentTab==='acct')render()}};
+async function otaPrepare(j,apply){
+ const C=window.Capacitor;
+ if(!native||!FS||!C||!C.convertFileSrc)throw new Error('Mise à jour disponible dans l\'application Android uniquement.');
+ const url=j.app||(SITE+'/update/app.html');
+ const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('Téléchargement : HTTP '+r.status);
+ const t=await r.text();
+ if(t.length<5000||t.indexOf("__BV='"+j.version+"'")<0)throw new Error('Fichier de mise à jour incorrect (version attendue '+j.version+').');
+ const p=apply?'ota/index.html':'ota/test.html';
+ await FS.writeFile({path:p,data:t,directory:'DATA',encoding:'utf8',recursive:true});
+ const u=await FS.getUri({path:p,directory:'DATA'}),web=C.convertFileSrc(u.uri);
+ const chk=await fetch(web,{cache:'no-store'});if(!chk.ok)throw new Error('Lecture du fichier enregistré impossible : HTTP '+chk.status);
+ const back=await chk.text();if(back.length!==t.length)throw new Error('Fichier enregistré incomplet.');
+ if(apply){lsSet('tm_ota_url',web);lsSet('tm_ota_ver',j.version);lsSet('tm_ota_boot','0')}
+ return web}
+let UPDERR='';
+function updateCard(){
+ return '<div class="card"><b>🔄 Mise à jour</b><div class="mut" style="margin:4px 0 8px">Version installée : <b>'+APP_VERSION+'</b></div>'+
+ (UPD?'<div style="margin-bottom:8px">🆕 Version <b>'+esc(UPD.version)+'</b> disponible'+(UPD.note?'<div class="mut">'+esc(UPD.note)+'</div>':'')+'</div><button class="btn" onclick="installUpdate()">Installer maintenant</button>':'<button class="btn s" onclick="checkUpdate(true)">Rechercher une mise à jour</button>')+(UP?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="testUpdate()">🧪 Tester le téléchargement</button></div>':'')+(UPDERR?'<div class="mut" style="margin-top:8px;user-select:text;word-break:break-all;white-space:pre-wrap">⚠️ '+esc(UPDERR)+'</div>':'')+'</div>'}
+if(native){setTimeout(()=>checkUpdate(false),5000);setInterval(()=>checkUpdate(false),6*3600000)}
+
+/* ----- 2a. démarrage automatique quand je bouge (veille visible, avec mon accord) -----
+   Un seul suivi léger reste actif en permanence tant que l'option est cochée : le service Android
+   n'est jamais arrêté, donc le suivi complet peut démarrer même écran éteint (Android interdit
+   de relancer un service depuis l'arrière-plan). */
+let sbHits=0,autoW=null,sbAnchor=null,sbInfo=null,autoRun=false,autoSusp=false,autoStopping=false,autoBusy=false;
+async function enterStandby(){
+ if(!native||!BG||!D.auto||autoW!=null||autoSusp||viewing)return;
+ try{
+  sbAnchor=null;sbInfo=null;
+  autoW=await BG.addWatcher({backgroundTitle:'Trace Me en veille',backgroundMessage:'Le suivi démarre tout seul quand vous bougez',requestPermissions:true,stale:false,distanceFilter:30},(loc,err)=>{
+   if(err){if(err.code==='NOT_AUTHORIZED'){setSt('Veille : localisation non autorisée')}return}
+   if(!loc||autoSusp)return;
+   if(tracking){sbAnchor=null;return}
+   if(loc.accuracy>50){sbHits=0;return}
+   const p={lat:loc.latitude,lng:loc.longitude,t:Date.now()};
+   try{if(window.pushLive)pushLive({lat:p.lat,lng:p.lng,acc:Math.round(loc.accuracy||0)})}catch(e){}
+   sbInfo={t:Date.now(),acc:Math.round(loc.accuracy||0),d:0};
+   if(!sbAnchor){sbAnchor=p;return}
+   const d=dist(sbAnchor,p),sp=(loc.speed!=null&&loc.speed>=0)?loc.speed:0;sbInfo.d=Math.round(d);
+   const need=Math.max(AUTO_START_M,loc.accuracy*2),fast=sp>=2.5&&d>=60&&loc.accuracy<=30;
+   if(d>=need||fast){sbHits++;if(sbHits>=2||fast){sbHits=0;autoStart();return}}else sbHits=0
+   if(p.t-sbAnchor.t>5*60000)sbAnchor=p;
+   if(currentTab==='live'&&!document.activeElement.closest('#panel'))render()});
+  setSt('Veille automatique');
+ }catch(e){autoW=null}}
+async function leaveStandby(){if(autoW!=null){const i=autoW;autoW=null;try{await BG.removeWatcher({id:i})}catch(e){}}}
+async function autoStart(){
+ if(tracking||autoBusy)return;autoBusy=true;
+ try{notify('Trace Me','Mouvement détecté : suivi démarré.',{auto:1});await startTrack();autoRun=tracking;sbAnchor=null}
+ finally{autoBusy=false}}
+setInterval(()=>{
+ if(tracking&&autoRun&&!paused&&anchor&&Date.now()-anchor.t>=AUTO_STOP_MS){autoRun=false;autoStopping=true;stopTrack().then(()=>{autoStopping=false;sbAnchor=null;setSt('Veille automatique');enterStandby()})}
+},30000);
+{const f1=window.stopTrack,f2=window.startTrack;
+ window.stopTrack=function(){const was=tracking;const r=f1.apply(this,arguments);if(was&&D.auto&&!viewing&&!autoStopping){autoSusp=true;autoRun=false;leaveStandby();toast('Veille automatique suspendue jusqu\'au prochain démarrage de l\'appli.')}return r};
+ window.startTrack=function(){if(viewing){toast('Lecture seule : action impossible.');return}autoRun=false;autoSusp=false;return f2.apply(this,arguments)}}
+window.setAuto=v=>{D.auto=!!v;autoSusp=false;save();if(v){if(!native)toast('Disponible dans l\'application Android.');else enterStandby()}else{leaveStandby();autoRun=false}render()};
+window.retryStandby=()=>{autoSusp=false;enterStandby();render()};
+function autoCard(){
+ return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.auto?'checked':'')+' onchange="setAuto(this.checked)" style="margin-top:3px"><span><b>🤖 Démarrage automatique</b><br><span class="mut">Reste en veille (notification fixe) et lance le suivi dès que vous bougez d\'environ '+AUTO_START_M+' m, écran éteint. Retour en veille après 10 min d\'immobilité.</span></span></label></div>'}
+function standbyCard(){
+ if(!native||!D.auto||viewing||tracking)return '';
+ const on=autoW!=null;
+ return fold('sb','🤖 Veille automatique : '+(on?'active':(autoSusp?'suspendue':'en cours de démarrage')),'<div class="mut" style="margin-top:4px">'+
+  (on?(sbInfo?'Dernière position reçue il y a '+(Date.now()-sbInfo.t<60000?'moins d\'1 min':fmtDur(Date.now()-sbInfo.t))+' · écart à la référence : '+sbInfo.d+' m (démarrage à '+AUTO_START_M+' m).':'En attente de la première position… Marchez quelques dizaines de mètres.'):(autoSusp?'Vous avez arrêté le suivi vous-même.':'Vérifiez que la localisation est sur « Toujours autoriser ».'))+'</div>'+
+  (on?'':'<div class="row" style="margin-top:8px"><button class="btn s" onclick="retryStandby()">'+(autoSusp?'Réactiver la veille':'Relancer la veille')+'</button></div>'))}
+
+/* ----- 2b. commandes à distance (uniquement si la personne les autorise) ----- */
+let cmdRef=null,ringTimer=null,actx=null,aiv=null;
+window.setCmdOk=v=>{D.cmdOk=!!v;save();if(ME&&fbDb)fbDb.ref('profiles/'+ME.uid).update({cmdOk:D.cmdOk}).catch(()=>{});render()};
+function cmdCard(){
+ return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.cmdOk?'checked':'')+' onchange="setCmdOk(this.checked)" style="margin-top:3px"><span><b>🔔 Commandes à distance</b><br><span class="mut">Autorise l\'administrateur et les personnes que vous avez autorisées à faire sonner votre téléphone et à demander le suivi (vous confirmez).</span></span></label></div>'}
+function webRing(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const beep=()=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.5;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.4)};beep();aiv=setInterval(beep,800)}catch(e){}if(navigator.vibrate)navigator.vibrate([600,300,600,300,600])}
+async function doRing(by){
+ const o=document.getElementById('ringov');o.style.display='flex';
+ o.innerHTML='<div style="font-size:64px">🔔</div><div class="big" style="text-align:center">Trace Me fait sonner ce téléphone</div><div class="mut" style="text-align:center">Demandé par '+esc(by||'un responsable')+'</div><button class="btn" style="font-size:20px;padding:16px 28px" onclick="stopRing()">Arrêter la sonnerie</button>';
+ try{if(RING)await RING.ring({seconds:60});else webRing()}catch(e){webRing()}
+ clearTimeout(ringTimer);ringTimer=setTimeout(stopRing,65000)}
+window.stopRing=async()=>{try{if(RING)await RING.stop()}catch(e){}clearInterval(aiv);aiv=null;clearTimeout(ringTimer);document.getElementById('ringov').style.display='none'};
+function listenCmds(){
+ cmdRef=fbDb.ref('commands/'+ME.uid).limitToLast(5);
+ cmdRef.on('child_added',s=>{const c=s.val();if(!c||c.done)return;
+  fbDb.ref('commands/'+ME.uid+'/'+s.key+'/done').set(true).catch(()=>{});
+  const age=Date.now()-(c.t||0);
+  if(!D.cmdOk||age>(c.type==='ring'?3*60000:30*60000))return;
+  if(c.type==='ring')doRing(c.name);
+  else if(c.type==='start'){if(tracking)toast('ℹ️ '+esc(c.name||'Un responsable')+' a demandé le suivi : il est déjà actif.');else if(confirm((c.name||'Un responsable')+' vous demande de démarrer le suivi.\nDémarrer maintenant ?'))window.startTrack()}
+ },()=>{})}
+window.sendCmd=async(uid,type)=>{
+ const p=TEAM[uid]||{};
+ if(!p.cmdOk){toast('Cette personne n\'a pas autorisé les commandes à distance.');return}
+ try{await fbDb.ref('commands/'+uid).push({type,by:ME.uid,name:myName(),t:TS()});
+  pushNotify({type,to:uid});
+  toast(type==='ring'?'🔔 Sonnerie envoyée.':'▶ Demande envoyée : la personne doit confirmer sur son téléphone.')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.askActivation=async uid=>{
+ if(!IS_ADMIN||!fbDb||!ME)return;const t=Date.now(),text='🔔 Bonjour, merci d\'activer « Commandes à distance » dans Compte, pour que je puisse vous joindre (sonnerie) et demander le suivi en cas de besoin. Vous pouvez le désactiver quand vous voulez.';
+ try{await fbDb.ref('chats/'+cid(ME.uid,uid)).push({from:ME.uid,name:myName(),text,t});await fbDb.ref('inbox/'+uid+'/'+ME.uid).set({name:myName(),text:text.slice(0,120),t});
+  pushNotify({type:'chat',to:uid,text:text.slice(0,120)});toast('📩 Demande d\'activation envoyée.')}catch(e){toast('Envoi impossible : '+esc(e.message||e))}};
+function askCmdOnce(){
+ if(!ME||D.cmdOk||D.cmdAsked===1||viewing||document.getElementById('cmdask'))return;
+ const o=document.createElement('div');o.id='cmdask';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99990;background:rgba(5,20,50,.9);display:flex;align-items:center;justify-content:center;padding:20px';
+ o.innerHTML='<div class="card" style="max-width:360px"><div style="font-size:40px;text-align:center">🔔</div><b>Commandes à distance</b><div class="mut" style="margin:8px 0;line-height:1.45">Autorisez l\'administrateur et les personnes que vous avez autorisées à <b>faire sonner votre téléphone</b> (même appli fermée) et à vous <b>demander de démarrer le suivi</b> (vous confirmez toujours). Utile si vous perdez votre téléphone ou pour une équipe de terrain. Vous pouvez changer ce choix à tout moment dans Compte.</div><div class="row"><button class="btn" id="cmdy">✅ Autoriser</button><button class="btn s" id="cmdn">Plus tard</button></div></div>';
+ document.body.appendChild(o);
+ document.getElementById('cmdy').onclick=()=>{D.cmdAsked=1;setCmdOk(true);o.remove();toast('✅ Commandes à distance activées.')};
+ document.getElementById('cmdn').onclick=()=>{D.cmdAsked=1;save();o.remove()}}
+function cmdButtons(uid){const p=TEAM[uid]||{};
+ return '<button class="btn s" onclick="openChatWith(\''+uid+'\')">💬 Message</button>'+(!p.cmdOk&&IS_ADMIN?'<button class="btn s" onclick="askActivation(\''+uid+'\')">📩 Demander l\'activation</button>':'')+(p.cmdOk?'<button class="btn s" onclick="sendCmd(\''+uid+'\',\'ring\')">🔔 Faire sonner</button><button class="btn s" onclick="sendCmd(\''+uid+'\',\'start\')">▶ Demander le suivi</button>':'')}
+
+/* ----- 3. messages (texte + position) ----- */
+const cid=(a,b)=>[a,b].sort().join('_');
+let INBOX={},STAFF={},openChat=null,chatRef=null,CHATMSGS=[],inboxRef=null,staffRef=null,CONTACTS=[],READ={},seenInbox=+lsGet('tm_inseen',Date.now());
+try{READ=JSON.parse(lsGet('tm_read','{}'))||{}}catch(e){READ={}}
+const unreadN=()=>Object.entries(INBOX).filter(([u,e])=>e&&e.t>(READ[u]||0)).length;
+function updBadge(){const n=document.getElementById('navChat');if(!n)return;n.style.display=ME?'':'none';const k=unreadN();n.innerHTML='<span style="display:block;font-size:19px;line-height:20px">💬</span>'+(k?'Chat ●'+k:'Chat')}
+function markRead(u){const e=INBOX[u];let t=(e&&e.t)||0;CHATMSGS.forEach(m=>{if(m.from===u&&(m.t||0)>t)t=m.t});if(t>(READ[u]||0)){READ[u]=t;lsSet('tm_read',JSON.stringify(READ));updBadge()}}
+function chatName(u){return (TEAM[u]&&(TEAM[u].name||TEAM[u].email))||(FOLLOW[u]&&FOLLOW[u].name)||(STAFF[u]&&STAFF[u].name)||(GRANTS[u]&&GRANTS[u].name)||(INBOX[u]&&INBOX[u].name)||(CONTS[u]&&CONTS[u].name)||'Contact'}
+function listenChat(){
+ inboxRef=fbDb.ref('inbox/'+ME.uid);
+ inboxRef.on('value',s=>{INBOX=s.val()||{};let mx=seenInbox;
+  Object.entries(INBOX).forEach(([u,e])=>{if(!e)return;
+   if(e.t>seenInbox){const seeing=openChat&&openChat.uid===u&&currentTab==='chat'&&document.visibilityState==='visible';
+    if(!seeing&&(!PUSH_ON||document.visibilityState==='visible'))notify('💬 '+(e.name||'Message'),esc(e.pos?'📍 Position partagée':(e.text||'')),{chat:u});
+    if(e.t>mx)mx=e.t}});
+  if(mx>seenInbox){seenInbox=mx;lsSet('tm_inseen',String(mx))}
+  if(openChat&&currentTab==='chat')markRead(openChat.uid);
+  updBadge();if(currentTab==='chat'&&!openChat)render()},()=>{});
+ staffRef=fbDb.ref('staff');staffRef.on('value',s=>{STAFF=s.val()||{};if(currentTab==='chat'&&!openChat)render()},()=>{})}
+function stopChat(){try{inboxRef&&inboxRef.off();staffRef&&staffRef.off();chatRef&&chatRef.off()}catch(e){}inboxRef=staffRef=chatRef=null;INBOX={};STAFF={};openChat=null;CHATMSGS=[]}
+window.openChatWith=uid=>{if(!ME||!fbDb)return;if(chatRef){chatRef.off();chatRef=null}
+ openChat={uid,name:chatName(uid)};CHATMSGS=[];
+ chatRef=fbDb.ref('chats/'+cid(ME.uid,uid)).limitToLast(60);
+ chatRef.on('child_added',s=>{const m=s.val();if(!m)return;m.id=s.key;if(CHATMSGS.some(x=>x.id===m.id))return;CHATMSGS.push(m);markRead(uid);paintChat()},e=>toast('Messages : '+esc(e.message)));
+ currentTab='chat';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='chat'));
+ if(viewing)exitView();render();markRead(uid)};
+window.closeChat=()=>{if(chatRef){chatRef.off();chatRef=null}openChat=null;CHATMSGS=[];render()};
+window.openChatIdx=i=>{const c=CONTACTS[i];if(c)openChatWith(c.uid)};
+function msgsHtml(){
+ if(!CHATMSGS.length)return '<div class="mut" style="text-align:center;margin-top:20px">Aucun message. Écrivez le premier.</div>';
+ return CHATMSGS.map(m=>{const me=m.from===ME.uid;
+  return '<div style="display:flex;justify-content:'+(me?'flex-end':'flex-start')+';margin:4px 0"><div style="max-width:82%;padding:7px 10px;border-radius:12px;background:'+(me?'#ffd23f':'#12408f')+';color:'+(me?'#0b2a66':'#fff')+';border:1px solid var(--line);word-break:break-word">'+esc(m.text||'')+
+  (m.lat?'<div style="margin-top:4px"><button class="btn s" style="padding:4px 8px;font-size:12px;'+(me?'color:#0b2a66;border-color:#0b2a66':'')+'" onclick="goTo('+(+m.lat)+','+(+m.lng)+')">📍 Voir sur la carte</button></div>':'')+
+  '<div style="font-size:10px;opacity:.7;text-align:right;margin-top:2px">'+fmtDT(m.t||Date.now())+'</div></div></div>'}).join('')}
+function paintChat(){if(currentTab!=='chat'||!openChat)return;const b=document.getElementById('chmsgs');if(!b){render();return}b.innerHTML=msgsHtml();b.scrollTop=b.scrollHeight}
+function chatPanel(){
+ if(!ME)return '<div class="card">Connectez-vous pour utiliser les messages.</div>';
+ if(openChat)return '<div class="row" style="justify-content:space-between;margin-bottom:6px"><button class="btn s" onclick="closeChat()">← Retour</button><b>'+esc(openChat.name)+'</b><span></span></div>'+
+  '<div id="chmsgs" style="height:calc(42vh - 140px);min-height:120px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:10px;background:#0a3277">'+msgsHtml()+'</div>'+
+  '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="chin" type="text" maxlength="500" placeholder="Votre message…" style="flex:1;min-width:0;font-size:16px" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" onclick="sendMsg()">Envoyer</button></div>'+
+  '<div class="row" style="margin-top:6px"><button class="btn s" onclick="sendPos()">📍 Envoyer ma position</button></div>';
+ const map_={};const add=(u,n)=>{if(u&&u!==ME.uid&&!map_[u])map_[u]={uid:u,name:n||'Contact'}};
+ Object.entries(STAFF).forEach(([u,s])=>add(u,s.name));Object.entries(FOLLOW).forEach(([u,f])=>add(u,f.name));Object.entries(GRANTS).forEach(([u,g])=>add(u,g.name));Object.entries(INBOX).forEach(([u,e])=>add(u,e&&e.name));Object.entries(CONTS).forEach(([u,c])=>add(u,c&&c.name));
+ if(IS_ADMIN)Object.entries(TEAM).forEach(([u,p])=>add(u,p.name||p.email));
+ CONTACTS=Object.values(map_).sort((a,b)=>((INBOX[b.uid]&&INBOX[b.uid].t)||0)-((INBOX[a.uid]&&INBOX[a.uid].t)||0)||a.name.localeCompare(b.name));
+ if(!CONTACTS.length)return '<div class="card"><b>💬 Messages</b><div class="mut" style="margin-top:6px">Aucun contact pour le moment. Les messages sont possibles avec l\'administrateur et avec les personnes liées par un code d\'invitation.</div></div>';
+ return CONTACTS.map((c,i)=>{const e=INBOX[c.uid],un=e&&e.t>(READ[c.uid]||0);
+  return '<div class="card" onclick="openChatIdx('+i+')" style="cursor:pointer"><div class="row" style="justify-content:space-between"><b>'+esc(c.name)+'</b>'+(un?'<span class="tag t-ok">Nouveau</span>':'')+'</div><div class="mut">'+(e?esc(e.pos?'📍 Position partagée':(e.text||''))+' · '+ago(e.t):'Aucun message reçu')+'</div></div>'}).join('')}
+async function postMsg(m){
+ if(!ME||!openChat)return;const t=Date.now(),to=openChat.uid;m.from=ME.uid;m.name=myName();m.t=t;
+ try{
+  await fbDb.ref('chats/'+cid(ME.uid,to)).push(m);
+  await fbDb.ref('inbox/'+to+'/'+ME.uid).set({name:myName(),text:String(m.text).slice(0,120),t,pos:!!m.lat});
+  pushNotify({type:'chat',to,text:String(m.text).slice(0,120),pos:!!m.lat});
+ }catch(e){toast('Envoi impossible : '+esc(e.message||e))}}
+window.sendMsg=async()=>{const i=document.getElementById('chin'),text=((i&&i.value)||'').trim();if(!text)return;i.value='';await postMsg({text:text.slice(0,500)})};
+window.sendPos=async()=>{
+ let p=last;
+ if(!p&&navigator.geolocation){try{p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){}}
+ if(!p){toast('Position introuvable. Activez le GPS et réessayez.');return}
+ await postMsg({text:'📍 Ma position',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)})};
+{const _r5=render;
+ render=function(){
+  if(currentTab==='chat'){_r5();const el=document.getElementById('panel');
+   if(openChat&&document.getElementById('chin')&&document.getElementById('chmsgs')){return}
+   el.innerHTML=chatPanel();const b=document.getElementById('chmsgs');if(b)b.scrollTop=b.scrollHeight;return}
+  _r5()}}
+
+/* ----- 4. notifications push gratuites (FCM + fonction Netlify) ----- */
+let pnBound=false,myToken=null;
+async function pushNotify(payload){
+ if(!FBC.PUSH||!SITE||!ME)return;
+ try{const t=await ME.getIdToken();await fetch(SITE+'/.netlify/functions/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(payload)})}catch(e){}}
+async function setupPush(){
+ if(!PUSH_ON||!PN||!ME)return;
+ try{
+  const pr=await PN.requestPermissions();if(pr.receive!=='granted')return;
+  if(!pnBound){pnBound=true;
+   PN.addListener('registration',t=>{myToken=t.value;if(ME&&fbDb)fbDb.ref('tokens/'+ME.uid+'/'+t.value).set(Date.now()).catch(()=>{})});
+   PN.addListener('registrationError',()=>{})}
+  await PN.register();
+ }catch(e){}}
+async function dropToken(){try{if(ME&&fbDb)await fbDb.ref('directory/'+ME.uid).update({on:false})}catch(e){}try{if(myToken&&ME&&fbDb)await fbDb.ref('tokens/'+ME.uid+'/'+myToken).remove()}catch(e){}}
+
+/* ----- liaison avec la connexion ----- */
+function v5Login(){setTimeout(()=>{try{askCmdOnce()}catch(e){}},9000);setTimeout(()=>{if(!D.wizSeen&&native){D.wizSeen=1;save();openWizard()}},6000);listenCmds();listenChat();updBadge();setupPush();if(window.__pendingChat){openChatWith(window.__pendingChat);window.__pendingChat=null}if(IS_ADMIN)fbDb.ref('staff/'+ME.uid).set({name:myName(),t:TS()}).catch(()=>{})}
+function v5Logout(){v53Logout();v54Logout();v60Logout();try{cmdRef&&cmdRef.off()}catch(e){}cmdRef=null;stopChat();updBadge()}
+window.setMapVisible=v=>{D.mapVisible=!!v;save();if(ME&&fbDb){if(!v)fbDb.ref('directory/'+ME.uid+'/pos').remove().catch(()=>{});else if(last)pushLive(last,true)}render()};
+function visCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.mapVisible?'checked':'')+' onchange="setMapVisible(this.checked)" style="margin-top:3px"><span><b>🌍 Visible sur la carte des utilisateurs</b><br><span class="mut">Si coché, les autres utilisateurs de Trace Me voient votre point et vos badges sur leur carte tant que votre suivi est actif. Décoché par défaut ; vous pouvez le retirer à tout moment.</span></span></label></div>'}
+function v5Cards(){return ''}
+
+/* ===== v5.1 : itinéraire A → B, trajets entre arrêts, notifications visibles ===== */
+const APP_VER_NOTE='5.1';
+let RT={a:null,b:null,f:'normale',res:null},rtLayer=null;
+const RT_F={fluide:1,normale:1.4,dense:1.9};
+const rtLabel=p=>p?esc(p.label||(p.lat.toFixed(4)+', '+p.lng.toFixed(4))):'<span class="mut">à choisir</span>';
+async function getPos(){
+ if(last)return{lat:last.lat,lng:last.lng};
+ if(!navigator.geolocation)return null;
+ try{return await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lng:x.coords.longitude}),rej,{enableHighAccuracy:true,timeout:15000}))}catch(e){return null}}
+window.rtSet=async(w,src)=>{
+ let p=null;
+ if(src==='me'){const g=await getPos();if(!g){toast('Position introuvable. Activez le GPS et réessayez.');return}p={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ else if(src==='map'){if(!map)return;const c=map.getCenter();p={lat:+c.lat.toFixed(6),lng:+c.lng.toFixed(6),label:'Centre de la carte'}}
+ else if(String(src).startsWith('stop:')){const s=D.stops.find(x=>x.id===src.slice(5));if(!s)return;p={lat:s.lat,lng:s.lng,label:s.name||'Arrêt'}}
+ else{const pl=D.places.find(x=>x.id===src);if(!pl)return;p={lat:pl.lat,lng:pl.lng,label:pl.name}}
+ RT[w]=p;RT.res=null;rtDraw();render()};
+window.rtFromStop=async id=>{await rtSet('b','stop:'+id);if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ FOLD.rt=true;currentTab='live';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='live'));rtDraw();render()};
+window.rtFactor=v=>{RT.f=v;render()};
+window.rtClear=()=>{RT={a:null,b:null,f:RT.f,res:null};rtDraw();render()};
+window.rtSwap=()=>{const t=RT.a;RT.a=RT.b;RT.b=t;RT.res=null;rtDraw();render()};
+function rtDraw(){
+ if(!map)return;if(!rtLayer)rtLayer=L.layerGroup().addTo(map);rtLayer.clearLayers();
+ const pin=(p,t,c)=>L.circleMarker([p.lat,p.lng],{radius:11,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).bindTooltip(t,{permanent:true,direction:'top'}).addTo(rtLayer);
+ if(RT.res)L.polyline(RT.res.geo,{color:'#ffffff',weight:8,opacity:.9}).addTo(rtLayer),L.polyline(RT.res.geo,{color:'#2d8cff',weight:5}).addTo(rtLayer);
+ if(RT.a)pin(RT.a,'A','#2ecc71');if(RT.b)pin(RT.b,'B','#ff5c5c')}
+window.rtCalc=async()=>{
+ if(!RT.a||!RT.b){toast('Choisissez le point A et le point B.');return}
+ toast('Calcul de l\'itinéraire…');let r=null;
+ try{
+  const u='https://routing.openstreetmap.de/routed-car/route/v1/driving/'+RT.a.lng+','+RT.a.lat+';'+RT.b.lng+','+RT.b.lat+'?overview=full&geometries=geojson';
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+  const j=await (await fetch(u,{signal:ctl.signal})).json();clearTimeout(to);
+  const rt=j.routes&&j.routes[0];
+  if(rt)r={m:rt.distance,s:rt.duration,geo:rt.geometry.coordinates.map(c=>[c[1],c[0]]),road:true}
+ }catch(e){}
+ if(!r){const d=dist(RT.a,RT.b)*1.3;r={m:d,s:d/(30000/3600),geo:[[RT.a.lat,RT.a.lng],[RT.b.lat,RT.b.lng]],road:false}}
+ RT.res=r;rtDraw();render();
+ try{if(map)map.fitBounds(r.geo,{padding:[40,40]})}catch(e){}};
+window.rtNav=async()=>{if(!RT.a||!RT.b)return;
+ const u='https://www.google.com/maps/dir/?api=1&origin='+RT.a.lat+','+RT.a.lng+'&destination='+RT.b.lat+','+RT.b.lng+'&travelmode=driving';
+ try{BR?await BR.open({url:u}):window.open(u,'_blank')}catch(e){window.open(u,'_blank')}};
+function placeOpts(w){return '<select onchange="if(this.value){rtSet(\''+w+'\',this.value);this.value=\'\'}" style="max-width:100%"><option value="">Un lieu enregistré…</option>'+
+ D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).slice(0,60).map(p=>'<option value="'+p.id+'">'+esc(pname(p))+'</option>').join('')+'</select>'}
+function rtCard(){
+ const r=RT.res,f=RT_F[RT.f]||1;
+ const row=(w,l)=>'<div style="margin-top:8px"><b>'+l+'</b> : '+rtLabel(RT[w])+'<div class="row" style="margin-top:4px"><button class="btn s" onclick="rtSet(\''+w+'\',\'me\')">📍 Ma position</button><button class="btn s" onclick="rtSet(\''+w+'\',\'map\')">🎯 Centre de la carte</button></div><div style="margin-top:4px">'+placeOpts(w)+'</div></div>';
+ let res='';
+ if(r){const car=r.s*f,walk=r.m/(5000/3600);
+  res='<div class="grid" style="margin-top:10px"><div class="card" style="margin:0"><div class="mut">Distance'+(r.road?' (par la route)':' (estimée)')+'</div><div class="big">'+fmtKm(r.m)+'</div></div>'+
+  '<div class="card" style="margin:0"><div class="mut">🚗 Voiture / moto</div><div class="big">'+fmtDur(car*1000)+'</div></div></div>'+
+  '<div class="mut" style="margin-top:6px">🚶 À pied : '+fmtDur(walk*1000)+' · Arrivée estimée en voiture : '+new Date(Date.now()+car*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(r.road?'':' · Itinéraire routier indisponible (pas de connexion) : distance à vol d\'oiseau ×1,3.')+'</div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn s" onclick="rtNav()">🧭 Ouvrir la navigation</button></div>'}
+ return fold('rt','🧭 Itinéraire : distance et temps','<div class="row" style="justify-content:flex-end"><button class="btn s" onclick="rtSwap()" style="padding:4px 10px">⇅ Inverser</button></div>'+row('a','A (départ)')+row('b','B (arrivée)')+
+  '<div class="row" style="margin-top:10px"><span class="mut">Circulation :</span><select onchange="rtFactor(this.value)"><option value="fluide"'+(RT.f==='fluide'?' selected':'')+'>Fluide</option><option value="normale"'+(RT.f==='normale'?' selected':'')+'>Normale (+40 %)</option><option value="dense"'+(RT.f==='dense'?' selected':'')+'>Dense (+90 %)</option></select></div>'+
+  '<div class="row" style="margin-top:10px"><button class="btn" onclick="rtCalc()">Calculer</button><button class="btn s" onclick="rtClear()">Effacer</button></div>'+res+
+  '<div class="mut" style="margin-top:6px">Le temps affiché dépend de la circulation choisie : le calcul de base suppose une route dégagée.</div>')}
+/* distance et temps réellement parcourus entre deux arrêts consécutifs */
+function tripLine(s){
+ const all=window.__all||[],i=all.findIndex(x=>x.id===s.id);if(i<1)return '';
+ const p=all[i-1],a=p.end,b=s.start;if(!(b>a))return '';
+ const pts=D.pts.filter(x=>x.t>=a-60000&&x.t<=b+60000);let m=0;
+ for(let k=1;k<pts.length;k++){if(pts[k].s!==pts[k-1].s)continue;const d=dist(pts[k-1],pts[k]),dt=pts[k].t-pts[k-1].t;if(dt>0&&d/(dt/1000)>60)continue;m+=d}
+ const est=m<1;if(est)m=dist(p,s);
+ return '<div class="mut" style="margin-top:4px">🛣 Depuis « '+esc(p.name||'arrêt précédent')+' » : <b>'+(est?'≈ ':'')+fmtKm(m)+'</b> · '+fmtDur(b-a)+' de trajet</div>'}
+/* notifications visibles hors de l'application, comme WhatsApp */
+async function setupNotifs(){
+ if(!LN)return;
+ try{await Promise.race([LN.requestPermissions(),new Promise(r=>setTimeout(r,2000))])}catch(e){}
+ try{await LN.createChannel({id:'msgs',name:'Messages et alertes',description:'Messages, SOS et alertes de zone',importance:5,visibility:1,vibration:true,lights:true})}catch(e){}
+ try{LN.addListener('localNotificationActionPerformed',a=>{const x=a&&a.notification&&a.notification.extra;if(x&&x.chat){window.__pendingChat=x.chat;if(ME&&fbDb)openChatWith(x.chat)}})}catch(e){}}
+{const _r6=render;
+ render=function(){_r6();
+  if(currentTab!=='live')return;const el=document.getElementById('panel');if(!el)return;
+  const c=document.getElementById('ctl'),h=standbyCard()+(viewing?'':'')+rtCard();
+  if(c)c.insertAdjacentHTML('afterend',h);else el.insertAdjacentHTML('beforeend',h)}}
+setupNotifs();
+
+/* ===== v5.2 : badges (distance, lieux visités, assiduité) ===== */
+const BADGES=[
+ {k:'dist',ic:'🛣️',t:'Distance parcourue',u:'km',tiers:[50,200,500,1000,5000],v:t=>t.km},
+ {k:'lieux',ic:'📍',t:'Lieux visités',u:'lieux',tiers:[5,20,50,100,250],v:t=>t.places},
+ {k:'jours',ic:'📅',t:'Jours d\'utilisation',u:'jours',tiers:[3,10,30,90,180],v:t=>t.days},
+ {k:'serie',ic:'🔥',t:'Jours consécutifs',u:'jours',tiers:[3,7,14,30,60],v:t=>t.streak}];
+const TIERS=['Bronze','Argent','Or','Platine','Diamant'],TIER_IC=['🥉','🥈','🥇','🏆','💎'];
+let _bt={key:'',v:null};
+function badgeTotals(){
+ const lastT=D.pts.length?D.pts[D.pts.length-1].t:0,key=D.pts.length+'|'+lastT+'|'+D.stops.length+'|'+D.places.length+'|'+(D.uid||'');
+ if(_bt.key===key&&_bt.v)return _bt.v;
+ let m=0;
+ for(let i=1;i<D.pts.length;i++){const a=D.pts[i-1],b=D.pts[i];if(a.s!==b.s)continue;const d=dist(a,b),dt=b.t-a.t;if(dt>0&&d/(dt/1000)>60)continue;m+=d}
+ const day=t=>Math.floor((t-new Date(t).getTimezoneOffset()*60000)/86400000),S=new Set();
+ D.pts.forEach(p=>S.add(day(p.t)));D.stops.forEach(s=>S.add(day(s.start)));
+ const A=[...S].sort((a,b)=>a-b);let best=A.length?1:0,run=1;
+ for(let i=1;i<A.length;i++){run=A[i]===A[i-1]+1?run+1:1;if(run>best)best=run}
+ const places=new Set(D.stops.map(s=>s.placeId).filter(Boolean)).size;
+ _bt={key,v:{km:Math.round(m/100)/10,places,days:A.length,streak:best}};return _bt.v}
+const badgeLevel=(b,val)=>b.tiers.filter(x=>val>=x).length;
+function badgeLevels(){const t=badgeTotals(),o={};BADGES.forEach(b=>o[b.k]=badgeLevel(b,b.v(t)));return o}
+function badgesCard(title){
+ const t=badgeTotals();
+ return '<div class="card"><b>🏅 '+esc(title||'Mes badges')+'</b>'+BADGES.map(b=>{
+  const v=b.v(t),l=badgeLevel(b,v),nx=b.tiers[l],prev=l?b.tiers[l-1]:0,pct=nx?Math.round((v-prev)/(nx-prev)*100):100;
+  return '<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><span>'+b.ic+' '+b.t+'</span><b>'+(l?TIER_IC[l-1]+' '+TIERS[l-1]:'<span class="mut">Aucun</span>')+'</b></div>'+
+  '<div style="height:8px;border-radius:99px;background:#0a3277;margin:5px 0;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#ffd23f"></div></div>'+
+  '<div class="mut">'+v+' '+b.u+(nx?' · prochain : '+TIER_IC[l]+' '+TIERS[l]+' à '+nx+' '+b.u:' · niveau maximum atteint')+'</div></div>'}).join('')+'</div>'}
+function badgeTags(p){
+ const L=p&&p.badges,t=p&&p.tot;if(!L&&!t)return '';
+ const tags=BADGES.filter(b=>L&&L[b.k]>0).map(b=>'<span class="tag t-na" style="margin:2px 4px 0 0">'+TIER_IC[L[b.k]-1]+' '+b.t.split(' ')[0]+'</span>').join('');
+ return '<div style="margin-top:4px">'+tags+'</div>'+(t?'<div class="mut" style="margin-top:2px">'+t.km+' km · '+t.places+' lieux · '+t.days+' jours d\'utilisation</div>':'')}
+function checkBadges(){
+ if(viewing||!D.pts)return;
+ const L=badgeLevels();
+ if(!D.badgeSeen){D.badgeSeen=L;save();return}
+ BADGES.forEach(b=>{if(L[b.k]>(D.badgeSeen[b.k]||0)){const l=L[b.k];D.badgeSeen[b.k]=l;save();
+  notify('🏅 Nouveau badge !',esc(b.t)+' : '+TIER_IC[l-1]+' '+TIERS[l-1]+' ('+b.v(badgeTotals())+' '+b.u+')',{ev:1})}})}
+setInterval(checkBadges,60000);setTimeout(checkBadges,3000);
+{const _rb=render;
+ render=function(){_rb();const el=document.getElementById('panel');if(!el)return;
+  if(currentTab==='acct'&&!viewing&&el.firstElementChild)el.firstElementChild.insertAdjacentHTML('afterend',badgesCard('Mes badges'));
+  else if(currentTab==='stats'&&!viewing)el.insertAdjacentHTML('afterbegin',badgesCard('Mes badges'));
+  else if(currentTab==='live'&&viewing)el.insertAdjacentHTML('beforeend',badgesCard('Badges de '+((viewing&&viewing.name)||'la personne')))}}
+
+/* ===== v5.3 : personnes connectées, invitations, classement, zones repliables ===== */
+let DIR={},INREQ={},CONTS={},dirRef=null,inreqRef=null,contsRef=null,dirTimer=null,SHOW_ALL_PPL=false,seenInv=+lsGet('tm_invseen',0);
+const myScore=()=>{const t=badgeTotals();return Math.round(t.km*2+t.places*10+t.days*5)};
+const isOn=p=>!!p&&p.on===true&&Date.now()-(p.t||0)<12*60000;
+function dirPing(){
+ if(!ME||!fbDb)return;const r=fbDb.ref('directory/'+ME.uid);
+ if(D.share===false){r.remove().catch(()=>{});return}
+ r.update({name:myName().slice(0,40),score:myScore(),badges:badgeLevels(),km:Math.round(badgeTotals().km),t:TS(),on:true}).catch(()=>{});
+ r.onDisconnect().update({on:false}).catch(()=>{});drawRank()}
+function ppRefresh(){drawRank();if((currentTab==='live'||currentTab==='team')&&!viewing&&!document.activeElement.closest('#panel'))render()}
+function v53Login(){
+ dirRef=fbDb.ref('directory');dirRef.on('value',s=>{DIR=s.val()||{};ppRefresh()},()=>{});
+ inreqRef=fbDb.ref('invreq/'+ME.uid);inreqRef.on('value',s=>{const n=s.val()||{};let mx=seenInv;
+  Object.entries(n).forEach(([u,e])=>{if(e&&e.t>seenInv){notify('🤝 Invitation',esc(e.name||'Quelqu\'un')+' vous invite à échanger.',{ev:1});if(e.t>mx)mx=e.t}});
+  if(mx>seenInv){seenInv=mx;lsSet('tm_invseen',String(mx))}INREQ=n;ppRefresh()},()=>{});
+ contsRef=fbDb.ref('contacts/'+ME.uid);contsRef.on('value',s=>{CONTS=s.val()||{};ppRefresh()},()=>{});
+ dirPing();clearInterval(dirTimer);dirTimer=setInterval(dirPing,120000)}
+function v53Logout(){try{dirRef&&dirRef.off();inreqRef&&inreqRef.off();contsRef&&contsRef.off()}catch(e){}dirRef=inreqRef=contsRef=null;clearInterval(dirTimer);DIR={};INREQ={};CONTS={};drawRank()}
+window.invitePerson=async u=>{
+ try{await fbDb.ref('invreq/'+u+'/'+ME.uid).set({name:myName(),t:TS()});D.sentInv=D.sentInv||{};D.sentInv[u]=Date.now();save();pushNotify({type:'invite',to:u});toast('✉ Invitation envoyée.')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}render()};
+window.acceptInv=async u=>{
+ const e=INREQ[u]||{};
+ try{await fbDb.ref('contacts/'+ME.uid+'/'+u).set({name:(DIR[u]&&DIR[u].name)||e.name||'Contact',t:TS()});
+  await fbDb.ref('contacts/'+u+'/'+ME.uid).set({name:myName(),t:TS()});
+  await fbDb.ref('invreq/'+ME.uid+'/'+u).remove();toast('✅ Invitation acceptée : vous pouvez échanger des messages.')}
+ catch(err){toast('Impossible : '+esc(err.message||err))}};
+window.declineInv=u=>{fbDb.ref('invreq/'+ME.uid+'/'+u).remove().catch(()=>{})};
+window.removeContact=async u=>{if(!confirm('Retirer ce contact ?'))return;
+ try{await fbDb.ref('contacts/'+ME.uid+'/'+u).remove();await fbDb.ref('contacts/'+u+'/'+ME.uid).remove()}catch(e){}};
+window.togglePpl=()=>{SHOW_ALL_PPL=!SHOW_ALL_PPL;render()};
+function peopleCard(){
+ if(!ME||viewing||!FB_OK)return '';
+ const all=Object.entries(DIR).filter(([u])=>u!==ME.uid).map(([u,p])=>({uid:u,...p})).sort((a,b)=>(isOn(b)-isOn(a))||((b.score||0)-(a.score||0)));
+ const on=all.filter(isOn),off=all.filter(p=>!isOn(p)),show=SHOW_ALL_PPL?all:on,inc=Object.entries(INREQ);
+ const row=p=>{const c=CONTS[p.uid],sent=D.sentInv&&D.sentInv[p.uid]&&Date.now()-D.sentInv[p.uid]<86400000,inv=INREQ[p.uid],o=isOn(p);
+  return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:8px"><div style="min-width:0"><span class="dot" style="background:'+(o?'#2ecc71':'#8fa6d6')+'"></span>'+esc(p.name||'?')+(badgeIcons(p.badges)?' <span style="font-size:13px">'+badgeIcons(p.badges)+'</span>':'')+'<div class="mut">'+(p.score||0)+' pts'+(p.km!=null?' · '+p.km+' km':'')+(o?'':' · vu '+ago(p.t||0))+(c?' · ✅ contact':'')+'</div></div><div>'+
+  (p.pos&&Date.now()-p.pos.t<30*60000?'<button class="btn s" onclick="goTo('+p.pos.lat+','+p.pos.lng+')">📍</button> ':'')+(c?'<button class="btn s" onclick="openChatWith(\''+p.uid+'\')">💬 Message</button>':inv?'<button class="btn" onclick="acceptInv(\''+p.uid+'\')">Accepter</button>':'<button class="btn s" onclick="invitePerson(\''+p.uid+'\')">'+(sent?'Invitation envoyée ✓':'✉ Inviter')+'</button>')+'</div></div>'};
+ return '<div class="card"><b>👥 Personnes sur l\'application</b> <span class="mut">· '+(on.length+1)+' connectée(s)</span><div class="mut" style="margin-top:4px">🌍 Communauté : '+(all.length+1)+' membres · '+Math.round(all.reduce((s,p)=>s+(p.km||0),0)+badgeTotals().km)+' km parcourus au total</div>'+
+  (inc.length?'<div style="margin-top:8px;padding:8px;border:1px solid #ffd23f;border-radius:10px"><b>🤝 Invitations reçues</b>'+inc.map(([u,e])=>'<div class="row" style="justify-content:space-between;margin-top:6px"><span>'+esc((DIR[u]&&DIR[u].name)||e.name||'?')+'</span><span><button class="btn" onclick="acceptInv(\''+u+'\')">Accepter</button> <button class="btn s" onclick="declineInv(\''+u+'\')">Refuser</button></span></div>').join('')+'</div>':'')+
+  (show.length?show.map(row).join(''):'<div class="mut" style="margin-top:6px">Personne d\'autre n\'est connecté pour le moment.</div>')+
+  (off.length&&!SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Voir les autres ('+off.length+')</button></div>':'')+(SHOW_ALL_PPL?'<div class="row" style="margin-top:8px"><button class="btn s" onclick="togglePpl()">Masquer les autres</button></div>':'')+
+  '<div class="mut" style="margin-top:8px;line-height:1.4">Une invitation acceptée permet seulement d\'échanger des messages. Pour suivre quelqu\'un, il faut son code d\'invitation (onglet Suivis). Score = km×2 + lieux×10 + jours d\'utilisation×5.</div></div>'}
+function drawRank(){
+ let r=document.getElementById('rank');if(!r)return;
+ if(!ME||!FB_OK){r.style.display='none';return}
+ const L=Object.entries(DIR).filter(([u,p])=>u!==ME.uid&&isOn(p)).map(([u,p])=>({n:p.name||'?',s:p.score||0,km:p.km,b:p.badges,me:0}));
+ if(D.share!==false)L.push({n:myName(),s:myScore(),km:Math.round(badgeTotals().km),b:badgeLevels(),me:1});
+ L.sort((a,b)=>b.s-a.s);
+ if(!L.length){r.style.display='none';return}
+ const mp=document.getElementById('map');r.style.top=(mp.offsetTop+(document.getElementById('sbar')?document.getElementById('sbar').offsetHeight:0)+14)+'px';r.style.maxHeight=Math.max(60,mp.offsetHeight-90)+'px';r.style.display='block';
+ r.innerHTML=L.slice(0,12).map((x,i)=>'<div class="rk'+(x.me?' me':'')+'"><b>'+(i<3?['🥇','🥈','🥉'][i]:(i+1)+'.')+'</b> '+esc(x.n.split(' ')[0])+' '+(badgeIcons(x.b)||'')+' <span>'+x.s+(x.km!=null?' · '+x.km+'km':'')+'</span></div>').join('')}
+{const _r53=render;
+ render=function(){_r53();const el=document.getElementById('panel');if(!el)return;
+  if(currentTab==='live'&&!viewing)el.insertAdjacentHTML('beforeend',peopleCard());drawRank()}}
+window.addEventListener('resize',()=>setTimeout(drawRank,200));
+
+/* ===== v5.4 : administrateur (bloquer, supprimer, message à tous) + test de mise à jour ===== */
+let BLK={},blkRef=null,myBlk=false,myBlkRef=null;
+function v54Login(){
+ myBlkRef=fbDb.ref('blocked/'+ME.uid);myBlkRef.on('value',s=>{myBlk=s.val()===true;blockScreen()},()=>{});
+ if(IS_ADMIN){blkRef=fbDb.ref('blocked');blkRef.on('value',s=>{BLK=s.val()||{};if(currentTab==='team'&&!viewing)render()},()=>{})}}
+function v54Logout(){try{myBlkRef&&myBlkRef.off();blkRef&&blkRef.off()}catch(e){}myBlkRef=blkRef=null;BLK={};myBlk=false;blockScreen()}
+function blockScreen(){
+ let o=document.getElementById('blockov');
+ if(!myBlk){if(o)o.style.display='none';return}
+ if(!o){o=document.createElement('div');o.id='blockov';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#0b2a66;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:10px';
+  o.innerHTML='<div style="font-size:54px">🚫</div><h2 style="margin:0">Compte bloqué</h2><div style="opacity:.85">Votre accès a été suspendu par l\'administrateur. Contactez-le pour le rétablir.</div><button class="btn" onclick="logout()">Se déconnecter</button>';document.body.appendChild(o)}
+ o.style.display='flex';if(tracking){try{stopTrack()}catch(e){}}}
+window.setBlocked=async(u,v)=>{
+ const p=TEAM[u]||{},n=p.name||p.email||u;
+ if(!IS_ADMIN||u===ME.uid)return;
+ if(v&&!confirm('Bloquer '+n+' ? Il ne pourra plus utiliser l\'application ni envoyer de données.'))return;
+ try{if(v){await fbDb.ref('blocked/'+u).set(true);await fbDb.ref('directory/'+u).remove().catch(()=>{})}else await fbDb.ref('blocked/'+u).remove();
+  toast(v?'🚫 '+esc(n)+' est bloqué(e).':'✅ '+esc(n)+' est débloqué(e).')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+async function adminCall(payload){
+ if(!SITE||!ME)throw new Error('SITE_URL non configuré');
+ const t=await ME.getIdToken(),r=await fetch(SITE+'/.netlify/functions/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(payload)});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+window.deleteUser=async u=>{
+ const p=TEAM[u]||{},n=p.name||p.email||u;
+ if(!IS_ADMIN||u===ME.uid)return;
+ if(!confirm('Supprimer définitivement le compte de '+n+' ?\nSes trajets, arrêts, lieux et messages seront effacés.'))return;
+ if(!confirm('Dernière confirmation : suppression IRRÉVERSIBLE de '+n+'.'))return;
+ toast('Suppression…');
+ try{await adminCall({type:'deluser',to:u});toast('🗑 Compte de '+esc(n)+' supprimé.');return}catch(e){}
+ try{await fbDb.ref('blocked/'+u).set(true);
+  for(const pth of ['data/'+u,'zones/'+u,'directory/'+u,'profiles/'+u])await fbDb.ref(pth).remove().catch(()=>{});
+  toast('🗑 Données de '+esc(n)+' effacées et accès bloqué (le compte e-mail reste dans Firebase : suppression complète possible avec la fonction Netlify).')}
+ catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.broadcast=async()=>{
+ const text=(prompt('Message à envoyer à tous les utilisateurs :')||'').trim().slice(0,500);if(!text)return;
+ const L=teamList().filter(p=>BLK[p.uid]!==true);
+ if(!confirm('Envoyer ce message à '+L.length+' personne(s) ?'))return;
+ let n=0;
+ for(const p of L){try{const t=Date.now();
+  await fbDb.ref('chats/'+cid(ME.uid,p.uid)).push({from:ME.uid,name:myName(),text,t});
+  await fbDb.ref('inbox/'+p.uid+'/'+ME.uid).set({name:myName(),text:text.slice(0,120),t});
+  pushNotify({type:'chat',to:p.uid,text:text.slice(0,120)});n++}catch(e){}}
+ toast('📣 Message envoyé à '+n+' personne(s).')};
+function adminButtons(u){
+ if(!IS_ADMIN||u===(ME&&ME.uid))return '';
+ return (BLK[u]===true?'<button class="btn s" onclick="setBlocked(\''+u+'\',false)">✅ Débloquer</button>':'<button class="btn s" onclick="setBlocked(\''+u+'\',true)">🚫 Bloquer</button>')+'<button class="btn s" onclick="deleteUser(\''+u+'\')">🗑 Supprimer</button>'}
+function broadcastCard(){return IS_ADMIN?'<div class="card"><b>📣 Message à tous</b><div class="mut" style="margin:4px 0 8px">Envoie un message à tous les utilisateurs inscrits (chacun le reçoit dans son Chat).</div><button class="btn" onclick="broadcast()">Écrire un message</button></div>':''}
+function pushCard(){
+ return '<div class="card"><b>📡 Réception écran éteint</b><div class="mut" style="margin:4px 0 8px;line-height:1.4">Sonnerie et messages arrivent même appli fermée si les réglages sont bons.</div><div class="row"><button class="btn" onclick="openWizard()">🧭 Assistant</button><button class="btn s" onclick="testPush()">🔔 Tester</button></div></div>'}
+window.testPush=async()=>{
+ if(!PUSH_ON){toast('Notifications push non activées sur ce téléphone (PUSH et SITE_URL dans firebase-config.js, puis nouvel APK).');return}
+ toast('Envoi du test…');
+ try{const j=await adminCall({type:'selftest'});
+  toast(j.tokens?(j.sent?'✅ Test envoyé. Fermez l\'appli : la notification arrive en quelques secondes.':'⚠️ Envoi refusé par Google : réinstallez le dernier APK.'):'⚠️ Aucun téléphone enregistré : acceptez les notifications puis reconnectez-vous.')}
+ catch(e){toast('❌ '+esc(e.message||e))}};
+window.askBattery=async force=>{
+ if(!native||!RING)return;
+ try{const r=await RING.batteryExempt();
+  if(r&&r.ok){if(force)toast('✅ Batterie déjà sans restriction.');D.battAsked=1;save();return}
+  if(force||confirm('Pour recevoir sonneries et messages écran éteint, autorisez Trace Me à fonctionner sans restriction de batterie.\nAutoriser maintenant ?')){D.battAsked=1;save();RING.requestBatteryExempt()}}
+ catch(e){if(force)toast('Mettez à jour l\'APK pour utiliser cette option.')}};
+window.shareApp=async()=>{
+ const url=SITE+'/download/',text='Installez Trace Me : '+url;
+ try{if(SH)await SH.share({title:'Trace Me',text,url});else if(navigator.share)await navigator.share({title:'Trace Me',text,url});else{await navigator.clipboard.writeText(url);toast('Lien copié.')}}catch(e){}};
+window.testUpdate=async()=>{
+ UPDERR='Test en cours…';render();
+ try{const j=await (await fetch(SITE+'/update/version.json?'+Date.now(),{cache:'no-store'})).json();const w=await otaPrepare(j,false);UPDERR='✅ Test réussi : téléchargement, enregistrement et lecture OK ('+j.version+').'}
+ catch(e){UPDERR='❌ '+String(e.message||e)}
+ render()};
+
+/* ===== v5.9 : carte plein écran, menu à droite, chrono en bas, précision GPS ===== */
+let PANEL=false,_lt53='live',T0=0,_dCache={t:0,v:0};
+const GPS_MODES={high:{n:'Haute',acc:25,step:8,df:5},normal:{n:'Normale',acc:40,step:15,df:15},eco:{n:'Économie',acc:70,step:30,df:30}};
+function applyGps(){const g=GPS_MODES[D.gps]||GPS_MODES.normal;MIN_STEP=g.step;MAX_ACC=g.acc}
+window.GPS_DF=()=>(GPS_MODES[D.gps]||GPS_MODES.normal).df;
+window.setGps=m=>{if(!GPS_MODES[m])return;D.gps=m;save();applyGps();toast('🎯 Précision GPS : '+GPS_MODES[m].n+(tracking?' (appliquée aussi au prochain démarrage du suivi)':''));render();updChrono()};
+window.cycleGps=()=>{const k=Object.keys(GPS_MODES),i=k.indexOf(D.gps||'normal');setGps(k[(i+1)%k.length])};
+function gpsCard(){const m=D.gps||'normal';
+ return '<div class="card"><b>🎯 Précision du GPS</b><div class="mut" style="margin:4px 0 8px">Haute : trace plus fine, plus de batterie. Économie : l\'inverse.</div><div class="row">'+
+  Object.keys(GPS_MODES).map(k=>'<button class="btn'+(k===m?'':' s')+'" onclick="setGps(\''+k+'\')">'+GPS_MODES[k].n+'</button>').join('')+'</div></div>'}
+function setPanel(v){PANEL=!!v;document.body.classList.toggle('po',PANEL);setTimeout(()=>{try{map.invalidateSize()}catch(e){}},60)}
+window.closePanel=()=>{setPanel(false);document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'))};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ const t=b.dataset.t;if(PANEL&&currentTab===t){closePanel();return}
+ currentTab=t;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));setPanel(true);render()});
+{const g0=window.goTo;window.goTo=function(){g0.apply(this,arguments);closePanel()}}
+const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function updChrono(){
+ const c=document.getElementById('chrono');if(!c)return;
+ if(tracking&&!T0)T0=Date.now();if(!tracking)T0=0;
+ if(Date.now()-_dCache.t>4000){_dCache={t:Date.now(),v:periodStatsToday()}}
+ const acc=last&&last.acc?'±'+last.acc+' m':'—',mode=(GPS_MODES[D.gps]||GPS_MODES.normal).n;
+ c.innerHTML='<button id="cbtn" class="'+(tracking?'stop':'go')+'" onclick="'+(tracking?'stopTrack()':'startTrack()')+'">'+(tracking?'■':'▶')+'</button>'+
+  '<div class="ci"><div class="ct">'+(viewing?'👁':hms(tracking?Date.now()-T0:0))+'</div><div class="cl">temps de suivi</div></div>'+
+  '<div class="ci"><div class="cv">'+fmtKm(_dCache.v)+'</div><div class="cl">aujourd\'hui</div></div>'+
+  '<div class="ci" onclick="cycleGps()" style="cursor:pointer"><div class="cv" style="font-size:14px">🎯 '+acc+'</div><div class="cl">GPS '+mode+'</div></div>'+
+  (!navigator.onLine?'<div class="ci"><div class="cv" style="font-size:14px">📴</div><div class="cl">hors ligne</div></div>':(ME&&pend()>20?'<div class="ci"><div class="cv" style="font-size:14px">☁ '+pend()+'</div><div class="cl">à envoyer</div></div>':''))}
+setInterval(updChrono,1000);
+{const _r59=render;
+ render=function(){
+  if(currentTab!==_lt53){_lt53=currentTab;if(!PANEL)setPanel(true)}
+  if(!PANEL){if(!viewing)drawTeam();else clearTeam();drawRank();updChrono();return}
+  _r59();const el=document.getElementById('panel');
+  if(el)el.insertAdjacentHTML('afterbegin','<div style="position:sticky;top:-12px;z-index:5;background:var(--bg);padding:2px 0 8px;display:flex;justify-content:space-between;align-items:center"><b>'+(({live:'Suivi',stops:'Arrêts',stats:'Bilan',places:'Lieux',team:IS_ADMIN?'Équipe':'Suivis',chat:'Chat',acct:'Compte'})[currentTab]||'')+'</b><button class="btn s" style="padding:6px 12px" onclick="closePanel()">✕ Fermer</button></div>');
+  updChrono()}}
+try{document.querySelector('header small').textContent='v'+APP_VERSION}catch(e){}
+applyGps();setPanel(false);document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
+window.addEventListener('resize',()=>setTimeout(()=>{try{map.invalidateSize()}catch(e){}},200));
+setTimeout(()=>{try{map.invalidateSize()}catch(e){}},500);
+
+/* ===== v6.0 : assistant de configuration, abonnements, tableau de bord, hors ligne, Compte en sections ===== */
+let BIL={},bilRef=null,TF={f:'all',c:'',q:''},WIZ=0;
+FOLD.dash=true;
+const billState=b=>(!b||!b.until)?'none':(b.until>=Date.now()?'on':'off');
+const fdate=t=>new Date(t).toLocaleDateString('fr-FR');
+function pend(){return Math.max(0,D.pts.length-Math.min(D.sp||0,D.pts.length))}
+function v60Login(){
+ if(IS_ADMIN){bilRef=fbDb.ref('billing');bilRef.on('value',s=>{BIL=s.val()||{};if(currentTab==='team'||currentTab==='acct')render()},()=>{})}
+ else{bilRef=fbDb.ref('billing/'+ME.uid);bilRef.on('value',s=>{BIL=s.val()?{[ME.uid]:s.val()}:{};if(currentTab==='acct')render()},()=>{})}}
+function v60Logout(){try{bilRef&&bilRef.off()}catch(e){}bilRef=null;BIL={}}
+/* hors ligne */
+window.addEventListener('online',()=>{toast('✅ Connexion rétablie : envoi des données en attente…');if(ME){cloudTick(true);dirPing()}});
+window.addEventListener('offline',()=>{toast('📴 Hors ligne : tout reste enregistré sur le téléphone et sera envoyé au retour du réseau.')});
+
+/* ----- cartes du Compte ----- */
+function shareCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(D.share!==false?'checked':'')+' onchange="setShare(this.checked)" style="margin-top:3px"><span><b>Partage actif</b><br><span class="mut">'+(D.share!==false?'👁 Visible par l\'administrateur et par les personnes autorisées.':'🔒 Désactivé : personne ne vous voit.')+'</span></span></label></div>'}
+function inviteCard(){return '<div class="card"><b>🔗 Inviter quelqu\'un à me suivre</b><div class="mut" style="margin:4px 0 8px">Générez un code et donnez-le à la personne de votre choix. Vous pouvez la retirer à tout moment.</div>'+
+  (myInvite&&myInvite.exp>Date.now()?'<div class="big" style="letter-spacing:3px">'+fmtCode(myInvite.code)+'</div><div class="mut">Valable jusqu\'à '+fmtDT(myInvite.exp)+'</div><div class="row" style="margin-top:8px"><button class="btn" onclick="shareInvite()">Envoyer le code</button><button class="btn s" onclick="cancelInvite()">Annuler</button></div>':'<button class="btn" onclick="makeInvite()">Générer un code</button>')+'</div>'}
+function followersCard(){const G=Object.entries(GRANTS);return '<div class="card"><b>👥 Personnes qui me suivent</b>'+(G.length?G.map(([u,g])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(g.name||'Suiveur')+'<div class="mut">depuis '+(g.t?fmtDT(g.t):'')+'</div></div><button class="btn s" onclick="revoke(\''+u+'\')">Retirer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Personne pour le moment'+(IS_ADMIN?' (hors administrateur)':'')+'.</div>')+'</div>'}
+function zonesAcctCard(){const Z=Object.entries(MYZONES);return '<div class="card"><b>📍 Zones d\'alerte</b>'+(Z.length?Z.map(([id,z])=>'<div class="row" style="justify-content:space-between;margin-top:8px"><div>'+esc(z.name)+'<div class="mut">'+(z.r||150)+' m · ajoutée par '+esc(z.by||'?')+'</div></div><button class="btn s" onclick="delZone(\''+ME.uid+'\',\''+id+'\')">Supprimer</button></div>').join(''):'<div class="mut" style="margin-top:6px">Aucune zone.</div>')+'</div>'}
+function viewsCard(){return '<div class="card"><b>🔎 Consultations de mon compte</b>'+(MYVIEWS.length?MYVIEWS.map(v=>'<div class="mut" style="margin-top:6px">'+esc(v.name||'Utilisateur')+' · '+fmtDT(v.t)+'</div>').join(''):'<div class="mut" style="margin-top:6px">Aucune.</div>')+'</div>'}
+function billCard(){
+ const b=ME&&BIL[ME.uid],s=billState(b);
+ return '<div class="card"><b>💳 Abonnement</b><div class="mut" style="margin-top:6px;line-height:1.5">'+(b&&b.company?'Entreprise : '+esc(b.company)+'<br>':'')+(s==='on'?'✅ Actif jusqu\'au '+fdate(b.until):s==='off'?'⚠️ Expiré le '+fdate(b.until)+' : contactez votre administrateur.':'Aucun abonnement enregistré (période d\'essai).')+'</div></div>'}
+function appCard(){
+ return '<div class="card"><b>☁ Synchronisation</b><div class="mut" style="margin:4px 0 8px;line-height:1.5">'+(navigator.onLine?'🟢 En ligne':'📴 Hors ligne : tout est gardé sur le téléphone.')+'<br>'+(D.lastSync?'Dernier envoi : '+fmtDT(D.lastSync):'Pas encore envoyé')+(pend()?' · '+pend()+' point(s) en attente':'')+(syncMsg?'<br>'+esc(syncMsg):'')+'</div><div class="row"><button class="btn s" onclick="syncNow()">Synchroniser</button><button class="btn s" onclick="dlArea()">🗺 Carte hors ligne</button>'+(ME?'<button class="btn s" onclick="logout()">Se déconnecter</button>':'')+'</div></div>'}
+function shareAppCard(){return '<div class="card"><b>📲 Installer Trace Me</b><div class="mut" style="margin:4px 0 8px">Envoyez le lien : la personne installe l\'appli seule.</div><button class="btn s" onclick="shareApp()">Envoyer le lien</button></div>'}
+function acctSections(logged){
+ let s='';
+ s+=fold('s_notif','🔔 Notifications et fiabilité',(logged?cmdCard():'')+pushCard(),'acct');
+ s+=fold('s_suivi','📍 Suivi et précision GPS',autoCard()+gpsCard()+(logged?shareCard()+visCard():''),'acct');
+ if(logged)s+=fold('s_inv','👥 Invitations et suiveurs',inviteCard()+followersCard()+zonesAcctCard()+viewsCard(),'acct');
+ s+=fold('s_app','🔄 Application'+(UPD?' · 🆕':'')+(logged?' et abonnement':''),(logged?billCard():'')+updateCard()+appCard()+shareAppCard(),'acct');
+ return s}
+function acctPanel(){
+ if(!FB_OK)return '<div class="card"><b>👤 Comptes non configurés</b><div class="mut" style="margin-top:6px;line-height:1.5">L\'application fonctionne en local. Pour activer les comptes et le suivi : renseignez le fichier <b>firebase-config.js</b> sur GitHub.</div></div>';
+ if(!ME)return '<div class="card"><b>👤 Compte</b><div class="mut" style="margin:6px 0 10px">Vous utilisez Trace Me sans compte (données uniquement sur ce téléphone).</div><div class="row"><button class="btn" onclick="showAuth(\'signin\')">Se connecter</button><button class="btn s" onclick="showAuth(\'signup\')">Créer un compte</button></div></div>'+sosCard()+acctSections(false);
+ return '<div class="card"><b>👤 '+esc(myName())+'</b><div class="mut">'+esc(ME.email||'')+'</div></div>'+sosCard()+acctSections(true)}
+
+/* ----- assistant de configuration (Infinix, Itel, Tecno, Xiaomi, Oppo…) ----- */
+const WSTEPS=['loc','notif','batt','test'];
+const isTrans=b=>/infinix|itel|tecno|transsion/.test(b||'');
+async function wizStatus(){
+ const s={brand:'',notif:null,batt:null};
+ try{if(RING&&RING.deviceInfo){const i=await RING.deviceInfo();s.brand=String(i.brand||i.manufacturer||'').toLowerCase();s.model=i.model||''}}catch(e){}
+ try{if(PN){const r=await PN.checkPermissions();s.notif=r.receive==='granted'}}catch(e){}
+ try{if(RING&&RING.batteryExempt){s.batt=(await RING.batteryExempt()).ok}}catch(e){}
+ return s}
+window.openWizard=()=>{WIZ=0;wizDraw()};
+window.wizGo=d=>{WIZ=Math.max(0,Math.min(WSTEPS.length-1,WIZ+d));wizDraw()};
+window.wizClose=()=>{const o=document.getElementById('wiz');if(o)o.style.display='none';D.wizSeen=1;save()};
+window.askNotif=async()=>{try{await PN.requestPermissions()}catch(e){}try{await LN.requestPermissions()}catch(e){}try{setupPush()}catch(e){}wizDraw()};
+window.openNotifSet=async()=>{try{await RING.openNotifSettings()}catch(e){toast('Mettez à jour l\'APK pour utiliser cette option.')}};
+window.openAuto=async()=>{try{const r=await RING.openAutostart();if(r&&r.opened==='settings')toast('Cherchez « Démarrage automatique » dans le Gestionnaire de téléphone.')}catch(e){toast('Mettez à jour l\'APK pour utiliser cette option.')}};
+window.testRing=async()=>{try{await RING.ring({seconds:4})}catch(e){toast('Mettez à jour l\'APK pour utiliser cette option.')}};
+async function wizDraw(){
+ let o=document.getElementById('wiz');
+ if(!o){o=document.createElement('div');o.id='wiz';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:15000;background:var(--bg);overflow:auto;padding:18px 16px;color:#fff';document.body.appendChild(o)}
+ o.style.display='block';
+ const s=await wizStatus(),k=WSTEPS[WIZ],n=WSTEPS.length,tr=isTrans(s.brand),ok=v=>v===true?'✅':(v===false?'⚠️':'❔');
+ let t='',b='';
+ if(k==='loc'){t='Localisation';b='<p>Trace Me doit connaître votre position même écran éteint.</p><ol style="line-height:1.7;padding-left:20px"><li>Touchez « Ouvrir les réglages ».</li><li>Autorisations → Localisation.</li><li>Choisissez <b>Toujours autoriser</b> et activez <b>Position précise</b>.</li></ol><div class="row"><button class="btn" onclick="BG&&BG.openSettings()">Ouvrir les réglages</button></div>'}
+ if(k==='notif'){t='Notifications';b='<p>'+ok(s.notif)+' Notifications '+(s.notif===true?'autorisées':'à autoriser')+'</p><div class="row"><button class="btn" onclick="askNotif()">Autoriser les notifications</button><button class="btn s" onclick="openNotifSet()">Réglages des notifications</button></div><p class="mut" style="line-height:1.5">Dans les réglages : activez tout, importance <b>Élevée</b>, son et affichage sur l\'écran verrouillé.</p>'}
+ if(k==='batt'){t='Batterie et démarrage automatique';b='<p>'+ok(s.batt)+' Batterie « sans restriction » '+(s.batt===true?'activée':'à activer')+'</p><div class="row"><button class="btn" onclick="askBattery(true);setTimeout(wizDraw,2500)">Autoriser sans restriction</button><button class="btn s" onclick="openAuto()">Démarrage automatique</button></div>'+
+  (tr?'<div class="card" style="margin-top:12px"><b>📱 '+esc((s.brand||'').toUpperCase())+' '+esc(s.model||'')+'</b><ol style="line-height:1.7;padding-left:20px;margin:6px 0 0"><li><b>Gestionnaire de téléphone</b> (Phone Master) → <b>Démarrage automatique</b> → activez Trace Me.</li><li>Paramètres → Batterie → <b>Gestion de la batterie des applis</b> → Trace Me → <b>Sans restriction</b>.</li><li>Applis récentes : appuyez sur le cadenas de Trace Me pour le <b>verrouiller</b> (ne le balayez pas).</li><li>Désactivez « Économiseur de batterie » et « Ultra économie ».</li></ol></div>':'<div class="card" style="margin-top:12px;line-height:1.6"><b>Autres marques</b><br>Xiaomi, Oppo, Vivo, Huawei : activez « Démarrage automatique » pour Trace Me et verrouillez l\'appli dans les applis récentes.</div>')+
+  '<label style="display:flex;gap:10px;margin-top:12px;align-items:flex-start"><input type="checkbox" '+(D.auto?'checked':'')+' onchange="setAuto(this.checked)" style="margin-top:3px"><span><b>Veille automatique</b><br><span class="mut">Garde Trace Me actif en permanence (notification fixe) : meilleure réception des sonneries et des messages, et démarrage du suivi quand vous bougez.</span></span></label>'}
+ if(k==='test'){t='Test final';b='<ol style="line-height:1.7;padding-left:20px"><li>Touchez « Envoyer un test ».</li><li>Verrouillez l\'écran et attendez : la notification doit arriver en moins de 30 secondes.</li></ol><div class="row"><button class="btn" onclick="testPush()">🔔 Envoyer un test</button><button class="btn s" onclick="testRing()">🔊 Sonnerie (4 s)</button></div><p class="mut" style="line-height:1.5">Si rien n\'arrive, reprenez l\'étape Batterie : c\'est presque toujours la cause.</p>'}
+ o.innerHTML='<div class="mut">Étape '+(WIZ+1)+' / '+n+'</div><h2 style="margin:4px 0 12px">'+t+'</h2>'+b+
+  '<div class="row" style="margin-top:20px;justify-content:space-between"><button class="btn s" onclick="'+(WIZ?'wizGo(-1)':'wizClose()')+'">'+(WIZ?'← Précédent':'Plus tard')+'</button><button class="btn" onclick="'+(WIZ<n-1?'wizGo(1)':'wizClose()')+'">'+(WIZ<n-1?'Suivant →':'Terminer')+'</button></div>'}
+
+/* ----- onglet Équipe : tableau de bord, filtres, abonnements ----- */
+const kpi=(l,v)=>'<div class="card" style="margin:0"><div class="mut">'+l+'</div><div class="big" style="font-size:18px">'+v+'</div></div>';
+window.setTF=(k,v)=>{TF[k]=v;render()};
+window.setBilling=async u=>{
+ if(!IS_ADMIN)return;const p=TEAM[u]||{},b=BIL[u]||{};
+ const co=prompt('Entreprise / groupe de '+(p.name||u)+' :',b.company||'');if(co===null)return;
+ const am=prompt('Montant mensuel (FCFA) :',b.amount||2000);if(am===null)return;
+ const def=b.until&&b.until>Date.now()?new Date(b.until):new Date(Date.now()+30*864e5);
+ const d=prompt('Abonnement valable jusqu\'au (AAAA-MM-JJ) :',def.toISOString().slice(0,10));if(d===null)return;
+ const t=Date.parse(d+'T23:59:59');if(isNaN(t)){toast('Date invalide.');return}
+ try{await fbDb.ref('billing/'+u).set({company:co.trim().slice(0,40),amount:Math.max(0,+am||0),until:t,t:TS()});toast('💳 Abonnement enregistré.')}catch(e){toast('Impossible : '+esc(e.message||e))}};
+window.exportUsers=async()=>{
+ const rows=[['nom','email','entreprise','abonnement','expire','version','vu_le','km_jour']].concat(teamList().map(p=>{const b=BIL[p.uid]||{};return [p.name||'',p.email||'',b.company||'',billState(b),b.until?new Date(b.until).toISOString().slice(0,10):'',p.ver||'',p.lastSeen?new Date(p.lastSeen).toISOString():'',(p.stats&&p.stats.t&&Date.now()-p.stats.t<86400000)?Math.round(p.stats.m/10)/100:0]}));
+ const data=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),fn='trace-me-utilisateurs-'+new Date().toISOString().slice(0,10)+'.csv';
+ try{if(native){await FS.writeFile({path:fn,data,directory:'CACHE',encoding:'utf8'});const r=await FS.getUri({path:fn,directory:'CACHE'});await SH.share({title:'Trace Me',url:r.uri})}
+  else{const bl=new Blob([data],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=fn;a.click()}}
+ catch(e){toast('Export impossible : '+esc(e.message||e))}};
+function teamPanel(){
+ const codeCard='<div class="card"><b>🔑 J\'ai un code</b><div class="mut" style="margin:4px 0 8px">Entrez le code reçu d\'une personne qui accepte d\'être suivie.</div><div class="row"><input type="text" id="cin" placeholder="XXXX-XXXX" maxlength="9" autocapitalize="characters" style="flex:1"><button class="btn" onclick="useCode()">Suivre</button></div></div>';
+ let L=teamList();
+ if(!L.length)return codeCard+evCard()+'<div class="card"><b>'+(IS_ADMIN?'👥 Équipe':'👥 Suivis')+'</b><div class="mut" style="margin-top:6px">'+(IS_ADMIN?'Aucun utilisateur inscrit pour le moment. Demandez à vos chauffeurs de créer un compte.':'Vous ne suivez personne pour le moment.')+'</div></div>';
+ const now=Date.now(),isLive=p=>p.tracking&&now-(p.lastSeen||0)<180000;
+ let head='';
+ if(IS_ADMIN){
+  const sOn=L.filter(p=>billState(BIL[p.uid])==='on'),sOff=L.filter(p=>billState(BIL[p.uid])==='off').length,
+   mrr=sOn.reduce((a,p)=>a+((BIL[p.uid]&&BIL[p.uid].amount)||0),0),old=L.filter(p=>p.ver&&vNewer(APP_VERSION,p.ver)).length,
+   km=L.reduce((a,p)=>a+((p.stats&&p.stats.t&&now-p.stats.t<86400000)?p.stats.m:0),0);
+  head=fold('dash','📊 Tableau de bord','<div class="grid">'+kpi('Comptes',L.length)+kpi('Actifs 24 h',L.filter(p=>now-(p.lastSeen||0)<86400000).length)+kpi('En route',L.filter(isLive).length)+kpi('Bloqués',L.filter(p=>BLK[p.uid]===true).length)+kpi('Abonnés actifs',sOn.length)+kpi('Expirés',sOff)+kpi('Revenu / mois',mrr.toLocaleString('fr-FR')+' F')+kpi('Distance du jour',fmtKm(km))+'</div>'+
+   (old?'<div class="mut" style="margin-top:8px">⚠️ '+old+' personne(s) n\'ont pas la dernière version ('+APP_VERSION+').</div>':'')+
+   '<div class="row" style="margin-top:8px"><button class="btn s" onclick="exportUsers()">⬇ Exporter la liste (CSV)</button><button class="btn s" onclick="fitTeam()">🗺 Tout voir</button></div>','dash')+broadcastCard();
+  const comps=[...new Set(L.map(p=>(BIL[p.uid]||{}).company).filter(Boolean))].sort();
+  head+='<div class="card"><div class="row"><select onchange="setTF(\'f\',this.value)">'+[['all','Tous'],['run','En route'],['on','Connectés'],['off','Hors ligne'],['exp','Abonnement expiré'],['none','Sans abonnement'],['blk','Bloqués']].map(x=>'<option value="'+x[0]+'"'+(TF.f===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
+   (comps.length?'<select onchange="setTF(\'c\',this.value)"><option value="">Toutes entreprises</option>'+comps.map(c=>'<option'+(TF.c===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select>':'')+
+   '<input type="text" placeholder="🔍 Nom ou e-mail" value="'+esc(TF.q)+'" onchange="setTF(\'q\',this.value)" style="flex:1;min-width:120px"></div></div>';
+  L=L.filter(p=>{const b=BIL[p.uid],st=billState(b),o=isLive(p)||isOn(DIR[p.uid]);
+   if(TF.q&&!((p.name||'')+' '+(p.email||'')).toLowerCase().includes(TF.q.toLowerCase()))return false;
+   if(TF.c&&!(b&&b.company===TF.c))return false;
+   return {run:isLive(p),on:o,off:!o,exp:st==='off',none:st==='none',blk:BLK[p.uid]===true}[TF.f]!==false})
+ }else{
+  const tot=L.reduce((a,p)=>a+((p.stats&&p.stats.m)||0),0);
+  head='<div class="grid"><div class="card"><div class="mut">En route maintenant</div><div class="big">'+L.filter(isLive).length+' / '+L.length+'</div></div><div class="card"><div class="mut">Distance (aujourd\'hui)</div><div class="big">'+fmtKm(tot)+'</div></div></div><div class="row" style="margin-bottom:10px"><button class="btn s" onclick="fitTeam()">🗺 Voir tout le monde</button></div>'}
+ return head+evCard()+
+  L.map(p=>{const live=isLive(p),st=p.stats&&p.stats.t&&now-p.stats.t<86400000?p.stats:null,lv=p.live&&p.share!==false,b=BIL[p.uid],bs=billState(b);
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(p.name||p.email||p.uid)+(BLK[p.uid]===true?' <span class="tag t-na">🚫 bloqué</span>':'')+'</b><span class="mut"><span class="dot" style="background:'+(live?'#2ecc71':(isOn(DIR[p.uid])?'#f5b041':'#8fa6d6'))+'"></span>'+(live?'En route (direct)':(isOn(DIR[p.uid])?'Connecté · suivi arrêté':(p.lastSeen?'Hors ligne · vu '+ago(p.lastSeen):'jamais vu')))+'</span></div>'+
+   '<div class="mut">'+esc(p.email||'')+(IS_ADMIN&&p.ver?' · v'+esc(p.ver):'')+'</div>'+
+   (IS_ADMIN?'<div style="margin-top:4px">'+(b&&b.company?'<span class="tag t-na" style="margin-right:4px">🏢 '+esc(b.company)+'</span>':'')+'<span class="tag '+(bs==='on'?'t-ok':bs==='off'?'t-bad':'t-na')+'">'+(bs==='on'?'Abonné · '+fdate(b.until):bs==='off'?'Expiré '+fdate(b.until):'Sans abonnement')+'</span></div>':'')+badgeTags(p)+
+   '<div class="mut" style="margin-top:4px">'+(p.share===false?'🔒 Partage désactivé par l\'utilisateur':(st?'Aujourd\'hui : '+fmtKm(st.m)+' · '+st.stops+' arrêt(s)':'Aucune donnée récente'))+'</div>'+
+   '<div class="row" style="margin-top:8px">'+(p.share===false?'':'<button class="btn" onclick="enterView(\''+p.uid+'\')">👁 Voir le compte</button>')+(lv?'<button class="btn s" onclick="goTo('+p.live.lat+','+p.live.lng+')">📍 '+(now-p.live.t<120000?'En direct':ago(p.live.t))+'</button>':'')+(FOLLOW[p.uid]?'<button class="btn s" onclick="unfollow(\''+p.uid+'\')">Ne plus suivre</button>':'')+cmdButtons(p.uid)+
+   (IS_ADMIN&&p.uid!==ME.uid?'<button class="btn s" onclick="setBilling(\''+p.uid+'\')">💳 Abonnement</button>':'')+adminButtons(p.uid)+'</div></div>'}).join('')+codeCard}
+
+/* ===== v6.1 : recherche de lieux proches (restaurant, maquis, supérette, salon, hôtel…) ===== */
+const POI={
+ resto:{ic:'🍽️',n:'Restaurant',q:'restaurant',f:['["amenity"~"restaurant|fast_food|food_court"]']},
+ maquis:{ic:'🍗',n:'Maquis',q:'maquis',f:['["name"~"maquis|garba|allocodrome",i]','["amenity"~"bar|pub"]']},
+ super:{ic:'🛒',n:'Supérette',q:'supermarket',f:['["shop"~"supermarket|convenience|general|kiosk|mall"]']},
+ salon:{ic:'💈',n:'Salon',q:'salon de coiffure',f:['["shop"~"hairdresser|beauty|barber"]','["name"~"salon",i]']},
+ hotel:{ic:'🏨',n:'Hôtel',q:'hotel',f:['["tourism"~"hotel|guest_house|motel|hostel|apartment"]']},
+ pharma:{ic:'💊',n:'Pharmacie',q:'pharmacie',f:['["amenity"="pharmacy"]']},
+ station:{ic:'⛽',n:'Station',q:'station service',f:['["amenity"="fuel"]']},
+ banque:{ic:'🏧',n:'Banque',q:'banque',f:['["amenity"~"bank|atm"]']}};
+let POIR=[],poiLayer=null,POIT='',POIO=null;
+function placeBars(){
+ const mp=document.getElementById('map'),sb=document.getElementById('sbar');if(!mp||!sb)return;
+ sb.style.top=(mp.offsetTop+6)+'px';
+ const r=document.getElementById('rank');if(r&&r.style.display!=='none'){r.style.top=(mp.offsetTop+sb.offsetHeight+14)+'px'}}
+(function(){
+ const ch=document.getElementById('schips');if(!ch)return;
+ ch.innerHTML=Object.keys(POI).map(k=>'<button data-k="'+k+'">'+POI[k].ic+' '+POI[k].n+'</button>').join('');
+ ch.onclick=e=>{const b=e.target.closest('button');if(b)poiSearch(b.dataset.k)};
+ const q=document.getElementById('sq'),go=document.getElementById('sgo');
+ const sb=document.getElementById('sbar'),tg=o=>{sb.classList.toggle('open',o);if(o)setTimeout(()=>q.focus(),50);setTimeout(placeBars,60)};
+ document.getElementById('sopen').onclick=()=>tg(true);document.getElementById('sx').onclick=()=>{q.blur();tg(false)};
+ const run=()=>{const t=(q.value||'').trim();if(t)poiSearch(null,t)};
+ go.onclick=run;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q.blur();run()}};
+ placeBars();window.addEventListener('resize',()=>setTimeout(placeBars,200));setTimeout(placeBars,400);
+})();
+const POI_URLS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+async function overpass(q){
+ const cs=[];
+ const one=async u=>{const c=new AbortController();cs.push(c);const t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:c.signal});
+   if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!j.elements)throw new Error('réponse vide');return j}finally{clearTimeout(t)}};
+ try{const j=await Promise.any(POI_URLS.map(one));cs.forEach(c=>{try{c.abort()}catch(e){}});return j}
+ catch(e){throw new Error('serveur de cartes occupé, réessayez dans un instant')}}
+async function nomi(term,o,R){
+ const dl=R/111000,dg=R/(111000*Math.cos(o.lat*Math.PI/180)),c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&bounded=1&accept-language=fr&q='+encodeURIComponent(term)+'&viewbox='+(o.lng-dg)+','+(o.lat+dl)+','+(o.lng+dg)+','+(o.lat-dl),{signal:c.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);const a=await r.json();
+  return a.map(e=>({lat:+e.lat,lng:+e.lon,name:e.name||(e.display_name||'').split(',')[0],tel:'',h:'',d:dist(o,{lat:+e.lat,lng:+e.lon}),ic:'📍',kind:e.type||''}))}
+ catch(e){throw new Error('réseau lent ou indisponible, réessayez')}finally{clearTimeout(t)}}
+async function commNear(o,R){
+ if(!fbDb||!ME)return [];
+ try{const dl=R/111000,dg=R/(111000*Math.cos(o.lat*Math.PI/180));
+  const s=await fbDb.ref('commerces').orderByChild('lat').startAt(o.lat-dl).endAt(o.lat+dl).limitToFirst(300).get();
+  return Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<=dg)}catch(e){return []}}
+async function poiSearch(cat,text){
+ if(!navigator.onLine){toast('📴 Recherche indisponible hors ligne.');return}
+ const c=cat?POI[cat]:null;
+ let o=last||await getPos();const mine=!!o;
+ if(!o&&map){const m=map.getCenter();o={lat:m.lat,lng:m.lng}}
+ if(!o){toast('Position introuvable. Activez le GPS.');return}
+ POIT=c?c.ic+' '+c.n:'🔍 « '+text+' »';toast('Recherche : '+POIT+'…');
+ const esc2=s=>s.replace(/[.*+?^${}()|[\]\\"]/g,'\\$&');
+ for(const R of (cat?[1500,3500]:[2500])){
+  const fs=c?c.f:['["name"~"'+esc2(text)+'",i]'];
+  const q='[out:json][timeout:12];('+fs.map(f=>'nw'+f+'(around:'+R+','+o.lat+','+o.lng+');').join('')+');out center 40;';
+  let j,L2;try{j=await overpass(q)}catch(e){
+   try{L2=await nomi(c?c.q:text,o,R)}catch(e2){toast('Recherche impossible : '+esc(e2.message||e2));return}}
+  if(!L2)L2=(j.elements||[]).map(e=>{const la=e.lat!=null?e.lat:(e.center&&e.center.lat),lo=e.lon!=null?e.lon:(e.center&&e.center.lon);if(la==null)return null;
+   const t=e.tags||{};return{lat:la,lng:lo,name:t.name||t['name:fr']||'',tel:t.phone||t['contact:phone']||'',h:t.opening_hours||'',d:dist(o,{lat:la,lng:lo}),ic:c?c.ic:'📍',kind:c?c.n:(t.amenity||t.shop||t.tourism||'')}}).filter(Boolean);
+  L2=L2||[];L2.forEach(z=>{if(c&&z.ic==='📍')z.ic=c.ic});
+  try{const cm=await commNear(o,R),tx=(text||'').toLowerCase();
+   cm.filter(v=>cat?v.cat===cat:((v.name||'').toLowerCase().includes(tx)||(POI[v.cat]&&POI[v.cat].n.toLowerCase().includes(tx)))).forEach(v=>{
+    const P=POI[v.cat];L2.push({lat:v.lat,lng:v.lng,name:v.name,tel:v.tel||'',h:v.h||'',d:dist(o,{lat:v.lat,lng:v.lng}),ic:P?P.ic:'🏷️',kind:P?P.n:'Lieu',inf:1,id:v.id,by:v.by,nv:Object.keys(v.votes||{}).length})})}catch(e){}
+  const named=L2.filter(x=>x.name),rest=L2.filter(x=>!x.name);
+  POIR=named.concat(rest).sort((a,b)=>(!!b.name-!!a.name)||a.d-b.d).slice(0,25);
+  POIO={o,mine,R};if(POIR.length>=5||R>=3500||!cat)break}
+ poiDraw()}
+function poiClear(){POIR=[];if(poiLayer){poiLayer.clearLayers()}const p=document.getElementById('poi');if(p)p.style.display='none'}
+window.poiClear=poiClear;
+function poiDraw(){
+ const p=document.getElementById('poi');if(!map||!p)return;
+ if(!poiLayer)poiLayer=L.layerGroup().addTo(map);poiLayer.clearLayers();
+ if(!POIR.length){p.style.display='block';p.innerHTML='<div class="row" style="justify-content:space-between"><b>'+esc(POIT)+'</b><button class="btn s" style="padding:4px 10px" onclick="poiClear()">✕</button></div><div class="mut" style="margin-top:6px">Aucun résultat dans ce secteur (la base OpenStreetMap est parfois incomplète). Essayez un autre mot ou une autre catégorie.</div>'+addBtn();return}
+ const pts=[];
+ POIR.forEach((x,i)=>{
+  const m=L.marker([x.lat,x.lng],{icon:L.divIcon({className:'',html:'<div class="pm">'+x.ic+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).bindTooltip(esc(x.name||x.kind||'Lieu')+' · '+fmtKm(x.d),{direction:'top'}).addTo(poiLayer);
+  m.on('click',()=>poiOpen(i));if(i<10)pts.push([x.lat,x.lng])});
+ if(POIO&&POIO.o)pts.push([POIO.o.lat,POIO.o.lng]);
+ try{map.fitBounds(pts,{padding:[50,50],maxZoom:17})}catch(e){}
+ p.style.display='block';
+ p.innerHTML='<div class="row" style="justify-content:space-between"><b>'+esc(POIT)+' · '+POIR.length+' proche(s)</b><button class="btn s" style="padding:4px 10px" onclick="poiClear()">✕ Fermer</button></div>'+
+  '<div class="mut" style="margin:2px 0 4px">'+(POIO&&POIO.mine?'Autour de votre position':'Autour du centre de la carte')+' · rayon '+(POIO?POIO.R:'')+' m</div>'+
+  POIR.map((x,i)=>'<div class="prow" onclick="poiOpen('+i+')"><div style="min-width:0"><b>'+esc(x.name||x.kind||'Sans nom')+'</b><div class="mut">'+(x.inf?'🏷 Ajouté par la communauté · ':'')+fmtKm(x.d)+(x.inf&&x.nv?' · 👍'+x.nv:'')+(x.h?' · '+esc(x.h):'')+'</div></div><div class="row" style="flex-wrap:nowrap;gap:6px">'+
+   (x.tel?'<a class="btn s" style="padding:6px 9px;text-decoration:none" href="tel:'+esc(x.tel.split(';')[0].replace(/\s/g,''))+'" onclick="event.stopPropagation()">📞</a>':'')+
+   (x.inf?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiVote('+i+')">👍</button>'+((ME&&x.by===ME.uid)||IS_ADMIN?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiDel('+i+')">🗑</button>':''):'')+'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiRoute('+i+')">🧭</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiSave('+i+')">⭐</button></div></div>').join('')+addBtn()}
+const addBtn=()=>'<div class="row" style="margin-top:8px"><button class="btn s" onclick="poiAddForm()">➕ Ajouter un lieu informel ici</button></div><div class="mut" style="margin-top:4px">Kiosque, maquis de quartier, coiffeuse… absent de la carte ? Ajoutez-le : les autres membres le verront.</div>';
+window.poiAddForm=()=>{const p=document.getElementById('poi');if(!ME){toast('Connectez-vous pour ajouter un lieu.');return}
+ if(document.getElementById('padd'))return;
+ p.insertAdjacentHTML('beforeend','<div id="padd" class="card" style="margin-top:8px"><b>➕ Nouveau lieu (à votre position)</b><input id="pan" placeholder="Nom (ex. Maquis Chez Tantie)" maxlength="60" style="width:100%;margin-top:6px"><select id="pac" style="width:100%;margin-top:6px">'+Object.keys(POI).map(k=>'<option value="'+k+'">'+POI[k].ic+' '+POI[k].n+'</option>').join('')+'<option value="autre">🏷️ Autre</option></select><input id="pat" type="tel" placeholder="Téléphone (facultatif)" maxlength="20" style="width:100%;margin-top:6px"><div class="row" style="margin-top:6px"><button class="btn" onclick="poiAddSave()">Enregistrer</button><button class="btn s" onclick="document.getElementById(\'padd\').remove()">Annuler</button></div></div>');p.scrollTop=p.scrollHeight};
+window.poiAddSave=async()=>{const n=(document.getElementById('pan').value||'').trim().slice(0,60),c=document.getElementById('pac').value,tel=(document.getElementById('pat').value||'').trim().slice(0,20);
+ if(!n){toast('Indiquez un nom.');return}let o=last||await getPos();if(!o&&map){const m=map.getCenter();o={lat:m.lat,lng:m.lng}}if(!o){toast('Position introuvable.');return}
+ try{const r=fbDb.ref('commerces').push();await r.set({name:n,cat:c,lat:+o.lat.toFixed(6),lng:+o.lng.toFixed(6),tel,by:ME.uid,t:TS()});toast('✅ Lieu ajouté. Merci !');
+  POIR.push({lat:o.lat,lng:o.lng,name:n,tel,h:'',d:0,ic:(POI[c]||{ic:'🏷️'}).ic,kind:(POI[c]||{n:'Lieu'}).n,inf:1,id:r.key,by:ME.uid,nv:0});poiDraw()}catch(e){toast('Ajout impossible : '+esc(e.message||e))}};
+window.poiVote=async i=>{const x=POIR[i];if(!x||!x.id)return;try{await fbDb.ref('commerces/'+x.id+'/votes/'+ME.uid).set(1);x.nv=(x.nv||0)+1;poiDraw();toast('👍 Merci, lieu confirmé.')}catch(e){toast(esc(e.message))}};
+window.poiDel=async i=>{const x=POIR[i];if(!x||!x.id||!confirm('Supprimer ce lieu ?'))return;try{await fbDb.ref('commerces/'+x.id).remove();POIR.splice(i,1);poiDraw()}catch(e){toast(esc(e.message))}};
+
+window.poiOpen=i=>{const x=POIR[i];if(!x||!map)return;map.setView([x.lat,x.lng],18)};
+window.poiRoute=async i=>{const x=POIR[i];if(!x)return;
+ RT.b={lat:x.lat,lng:x.lng,label:x.name||x.kind||'Lieu'};RT.res=null;
+ if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ FOLD.rt=true;currentTab='live';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='live'));rtDraw();render();try{rtCalc()}catch(e){}};
+window.poiSave=i=>{const x=POIR[i];if(!x)return;
+ if(D.places.some(p=>dist(p,x)<30)){toast('Déjà dans vos lieux.');return}
+ D.places.push({id:uid(),lat:x.lat,lng:x.lng,name:x.name||x.kind||'Lieu',safety:'na',icon:x.ic});save();draw();toast('⭐ « '+esc(x.name||'Lieu')+' » ajouté à vos lieux.')};
+
+fbInit();
+
+draw();render();setTimeout(()=>lsSet('tm_ota_boot','0'),4000);
+// reprise automatique si le suivi était actif avant la fermeture de l'app
+if(native&&D.wasTracking)startTrack();
+if(native&&D.auto)enterStandby();
+</script>
+</body>
+</html>
