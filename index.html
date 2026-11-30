@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.2.2';
+window.__BV='6.4.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -197,6 +197,7 @@ async function startTrack(){
  try{
   if(native){
    try{await Promise.race([LN.requestPermissions(),new Promise(r=>setTimeout(r,1500))])}catch(e){}
+   if(!D.battAsked&&window.askBattery)try{await askBattery()}catch(e){}
    watchId=await BG.addWatcher({
      backgroundTitle:'Suivi des déplacements actif',
      backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
@@ -223,7 +224,7 @@ let farHits=0;
 async function onPos(loc){
  if(paused||!loc||loc.accuracy>MAX_ACC)return;
  const p={t:loc.time||Date.now(),lat:loc.latitude,lng:loc.longitude,acc:Math.round(loc.accuracy),s:D.sess};
- lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);
+ lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);if(window.roadCheck)try{roadCheck(p)}catch(e){}
  // anti-dérive : à l'arrêt le GPS « bouge » tout seul de quelques dizaines de mètres. Tant qu'on reste dans le rayon d'arrêt
  // (au moins 1,5 × l'imprécision du point), on n'enregistre rien et on n'ajoute aucune distance.
  const R=Math.max(STOP_R+10,p.acc*2),dA=anchor?dist(anchor,p):0,far=!!anchor&&dA>R;
@@ -245,7 +246,11 @@ function tick(){
  else if(curStop){curStop.end=Date.now();save();if(currentTab==='live'&&!(document.activeElement&&/SELECT|INPUT/.test(document.activeElement.tagName)))render()}
 }
 setInterval(tick,5000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();render();draw()}});
+async function reviveTrack(){
+ if(!native||!tracking||paused||!BG)return;
+ try{if(watchId!=null)await BG.removeWatcher({id:watchId})}catch(e){}
+ try{watchId=await BG.addWatcher({backgroundTitle:'Suivi des déplacements actif',backgroundMessage:'Enregistrement du trajet et des arrêts en cours',requestPermissions:true,stale:false,distanceFilter:(window.GPS_DF?GPS_DF():MIN_STEP)},(loc,err)=>{if(err){setSt('GPS : '+(err.message||err.code));return}onPos(loc)});setSt('Suivi relancé')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();render();draw();if(tracking&&native&&lastSeen&&Date.now()-lastSeen>180000)reviveTrack()}});
 
 async function openStop(a,endT,live){
  if(opening)return;opening=true;
@@ -415,13 +420,24 @@ function render(){
   '<div class="mut" style="margin-top:6px">Carte hors ligne : zoomez d\'abord sur la zone voulue (onglet Suivi), puis téléchargez. Les zones déjà vues sont aussi gardées automatiquement.</div></div>';
  }
  if(currentTab==='places'){
-  el.innerHTML=D.places.length?D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).map(p=>{const vs=visits(p),lastV=vs.length?vs[vs.length-1].start:null;
-   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(pname(p))+'</b>'+safetyTag(p)+'</div>'+
-   '<div class="mut">'+vs.length+' visite(s)'+(lastV?' · dernière : '+fmtDT(lastV):'')+'</div>'+(p.note?'<div style="margin-top:4px">📝 '+esc(p.note)+'</div>':'')+
-   '<div class="row" style="margin-top:6px"><select onchange="setIcon(\''+p.id+'\',this.value)">'+ICONS.map(k=>'<option value="'+k+'"'+((p.icon||'📍')===k?' selected':'')+'>'+k+'</option>').join('')+'</select><select onchange="setSafe(\''+p.id+'\',this.value)">'+['na','ok','warn','bad'].map(k=>'<option value="'+k+'"'+((p.safety||'na')===k?' selected':'')+'>'+SAF[k][0]+'</option>').join('')+'</select>'+
-   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="editNote(\''+p.id+'\')">📝 Note</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button></div></div>'}).join(''):'<div class="mut">Aucun lieu pour le moment.</div>';
+  el.innerHTML=D.places.length?'<div class="card"><input id="plq" type="search" placeholder="🔎 Rechercher un lieu (nom, note)…" value="'+esc(PLQ)+'" oninput="PLQ=this.value;plList()" style="width:100%"><div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="pls" onchange="PLS=this.value;plList()" style="flex:1;min-width:0">'+[['vis','Les plus visités'],['rec','Dernière visite : récent → ancien'],['old','Dernière visite : ancien → récent'],['first','Première visite (plus ancienne d\'abord)'],['az','Nom A → Z']].map(o=>'<option value="'+o[0]+'"'+(PLS===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select><select id="plp" onchange="PLP=this.value;plList()">'+[['all','Toutes dates'],['1','Aujourd\'hui'],['7','7 jours'],['30','30 jours']].map(o=>'<option value="'+o[0]+'"'+(PLP===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div><div class="mut" id="plc" style="margin-top:6px"></div></div><div id="pllist"></div>':'<div class="mut">Aucun lieu pour le moment.</div>';
+  if(D.places.length)plList();
  }
 }
+let PLQ='',PLS='vis',PLP='all';
+function plList(){
+ const el=document.getElementById('pllist');if(!el)return;
+ const q=PLQ.trim().toLowerCase(),now=Date.now(),lim=PLP==='all'?0:now-(+PLP)*86400000;
+ const info=p=>{const vs=visits(p);return{p,vs,n:vs.length,last:vs.length?vs[vs.length-1].start:0,first:vs.length?vs[0].start:0}};
+ let L=D.places.map(info).filter(o=>(!q||(pname(o.p)+' '+(o.p.note||'')).toLowerCase().includes(q))&&(!lim||o.last>=lim));
+ const cmp={vis:(a,b)=>b.n-a.n,rec:(a,b)=>b.last-a.last,old:(a,b)=>(a.last||9e15)-(b.last||9e15),first:(a,b)=>(a.first||9e15)-(b.first||9e15),az:(a,b)=>pname(a.p).localeCompare(pname(b.p),'fr')}[PLS];
+ L.sort(cmp);
+ const c=document.getElementById('plc');if(c)c.textContent=L.length+' lieu(x) sur '+D.places.length;
+ el.innerHTML=L.length?L.map(o=>{const p=o.p,vs=o.vs,lastV=o.last||null;
+   return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(pname(p))+'</b>'+safetyTag(p)+'</div>'+
+   '<div class="mut">'+vs.length+' visite(s)'+(lastV?' · dernière : '+fmtDT(lastV):'')+(o.first&&vs.length>1?' · première : '+fmtDT(o.first):'')+'</div>'+(p.note?'<div style="margin-top:4px">📝 '+esc(p.note)+'</div>':'')+
+   '<div class="row" style="margin-top:6px"><select onchange="setIcon(\''+p.id+'\',this.value)">'+ICONS.map(k=>'<option value="'+k+'"'+((p.icon||'📍')===k?' selected':'')+'>'+k+'</option>').join('')+'</select><select onchange="setSafe(\''+p.id+'\',this.value)">'+['na','ok','warn','bad'].map(k=>'<option value="'+k+'"'+((p.safety||'na')===k?' selected':'')+'>'+SAF[k][0]+'</option>').join('')+'</select>'+
+   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="editNote(\''+p.id+'\')">📝 Note</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button><button class="btn s" onclick="galOpen({key:PK('+p.lat+','+p.lng+'),name:\''+esc(pname(p)).replace(/'/g,"\\'")+'\',lat:'+p.lat+',lng:'+p.lng+'})">📷</button></div></div>'}).join(''):'<div class="mut">Aucun lieu ne correspond.</div>'}
 window.goTo=(a,b)=>{if(map)map.setView([a,b],17)};
 const _render=render;
 render=function(){_render();
@@ -989,12 +1005,12 @@ function placeOpts(w){return '<select onchange="if(this.value){rtSet(\''+w+'\',t
  D.places.slice().sort((a,b)=>visits(b).length-visits(a).length).slice(0,60).map(p=>'<option value="'+p.id+'">'+esc(pname(p))+'</option>').join('')+'</select>'}
 function rtCard(){
  const r=RT.res,f=RT_F[RT.f]||1;
- const row=(w,l)=>'<div style="margin-top:8px"><b>'+l+'</b> : '+rtLabel(RT[w])+'<div class="row" style="margin-top:4px"><button class="btn s" onclick="rtSet(\''+w+'\',\'me\')">📍 Ma position</button><button class="btn s" onclick="rtSet(\''+w+'\',\'map\')">🎯 Centre de la carte</button></div><div style="margin-top:4px">'+placeOpts(w)+'</div></div>';
+ const row=(w,l)=>'<div style="margin-top:8px"><b>'+l+'</b> : '+rtLabel(RT[w])+'<div class="row" style="margin-top:4px"><button class="btn s" onclick="rtSet(\''+w+'\',\'me\')">📍 Ma position</button><button class="btn s" onclick="rtSet(\''+w+'\',\'map\')">🎯 Centre de la carte</button>'+(RT[w]?'<button class="btn s" onclick="rtPhotos(\''+w+'\')">📷 Photos</button>':'')+'</div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="rtq_'+w+'" placeholder="🔎 Nom d\'un lieu ou d\'une localité" style="flex:1;min-width:0" onkeydown="if(event.key===\'Enter\')rtFind(\''+w+'\')"><button class="btn s" onclick="rtFind(\''+w+'\')">OK</button></div><div id="rtr_'+w+'"></div><div style="margin-top:4px">'+placeOpts(w)+'</div></div>';
  let res='';
  if(r){const car=r.s*f,walk=r.m/(5000/3600);
   res='<div class="grid" style="margin-top:10px"><div class="card" style="margin:0"><div class="mut">Distance'+(r.road?' (par la route)':' (estimée)')+'</div><div class="big">'+fmtKm(r.m)+'</div></div>'+
   '<div class="card" style="margin:0"><div class="mut">🚗 Voiture / moto</div><div class="big">'+fmtDur(car*1000)+'</div></div></div>'+
-  '<div class="mut" style="margin-top:6px">🚶 À pied : '+fmtDur(walk*1000)+' · Arrivée estimée en voiture : '+new Date(Date.now()+car*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(r.road?'':' · Itinéraire routier indisponible (pas de connexion) : distance à vol d\'oiseau ×1,3.')+'</div>'+
+  '<div class="grid" style="margin-top:8px"><div class="card" style="margin:0"><div class="mut">🚶 À pied'+(r.ws!=null?' (chemin piéton)':' (estimé)')+'</div><div class="big">'+fmtDur((r.ws!=null?r.ws:walk)*1000)+'</div>'+(r.wm!=null?'<div class="mut">'+fmtKm(r.wm)+'</div>':'')+'</div></div><div class="mut" style="margin-top:6px">Arrivée estimée en voiture : '+new Date(Date.now()+car*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(r.road?'':' · Itinéraire routier indisponible (pas de connexion) : distance à vol d\'oiseau ×1,3.')+'</div>'+
   '<div class="row" style="margin-top:8px"><button class="btn s" onclick="rtNav()">🧭 Ouvrir la navigation</button></div>'}
  return fold('rt','🧭 Itinéraire : distance et temps','<div class="row" style="justify-content:flex-end"><button class="btn s" onclick="rtSwap()" style="padding:4px 10px">⇅ Inverser</button></div>'+row('a','A (départ)')+row('b','B (arrivée)')+
   '<div class="row" style="margin-top:10px"><span class="mut">Circulation :</span><select onchange="rtFactor(this.value)"><option value="fluide"'+(RT.f==='fluide'?' selected':'')+'>Fluide</option><option value="normale"'+(RT.f==='normale'?' selected':'')+'>Normale (+40 %)</option><option value="dense"'+(RT.f==='dense'?' selected':'')+'>Dense (+90 %)</option></select></div>'+
@@ -1264,7 +1280,7 @@ function shareAppCard(){return '<div class="card"><b>📲 Installer Trace Me</b>
 function acctSections(logged){
  let s='';
  s+=fold('s_notif','🔔 Notifications et fiabilité',(logged?cmdCard():'')+pushCard(),'acct');
- s+=fold('s_suivi','📍 Suivi et précision GPS',autoCard()+gpsCard()+(logged?shareCard()+visCard():''),'acct');
+ s+=fold('s_suivi','📍 Suivi et précision GPS',autoCard()+gpsCard()+(logged?shareCard()+visCard():'')+raCard(),'acct');
  if(logged)s+=fold('s_inv','👥 Invitations et suiveurs',inviteCard()+followersCard()+zonesAcctCard()+viewsCard(),'acct');
  s+=fold('s_app','🔄 Application'+(UPD?' · 🆕':'')+(logged?' et abonnement':''),(logged?billCard():'')+updateCard()+appCard()+shareAppCard(),'acct');
  return s}
@@ -1439,7 +1455,7 @@ function poiDraw(){
   '<div class="mut" style="margin:2px 0 4px">'+(POIO&&POIO.mine?'Autour de votre position':'Autour du centre de la carte')+' · rayon '+(POIO?POIO.R:'')+' m</div>'+
   POIR.map((x,i)=>'<div class="prow" onclick="poiOpen('+i+')"><div style="min-width:0"><b>'+esc(x.name||x.kind||'Sans nom')+'</b><div class="mut">'+(x.inf?'🏷 Ajouté par la communauté · ':'')+fmtKm(x.d)+(x.inf&&x.nv?' · 👍'+x.nv:'')+(x.h?' · '+esc(x.h):'')+'</div></div><div class="row" style="flex-wrap:nowrap;gap:6px">'+
    (x.tel?'<a class="btn s" style="padding:6px 9px;text-decoration:none" href="tel:'+esc(x.tel.split(';')[0].replace(/\s/g,''))+'" onclick="event.stopPropagation()">📞</a>':'')+
-   (x.inf?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiVote('+i+')">👍</button>'+((ME&&x.by===ME.uid)||IS_ADMIN?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiDel('+i+')">🗑</button>':''):'')+'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiRoute('+i+')">🧭</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiSave('+i+')">⭐</button></div></div>').join('')+addBtn()}
+   (x.inf?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiVote('+i+')">👍</button>'+((ME&&x.by===ME.uid)||IS_ADMIN?'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiDel('+i+')">🗑</button>':''):'')+'<button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiRoute('+i+')">🧭</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiPhotos('+i+')">📷</button><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();poiSave('+i+')">⭐</button></div></div>').join('')+addBtn()}
 const addBtn=()=>'<div class="row" style="margin-top:8px"><button class="btn s" onclick="poiAddForm()">➕ Ajouter un lieu informel ici</button></div><div class="mut" style="margin-top:4px">Kiosque, maquis de quartier, coiffeuse… absent de la carte ? Ajoutez-le : les autres membres le verront.</div>';
 window.poiAddForm=()=>{const p=document.getElementById('poi');if(!ME){toast('Connectez-vous pour ajouter un lieu.');return}
  if(document.getElementById('padd'))return;
@@ -1459,6 +1475,152 @@ window.poiRoute=async i=>{const x=POIR[i];if(!x)return;
 window.poiSave=i=>{const x=POIR[i];if(!x)return;
  if(D.places.some(p=>dist(p,x)<30)){toast('Déjà dans vos lieux.');return}
  D.places.push({id:uid(),lat:x.lat,lng:x.lng,name:x.name||x.kind||'Lieu',safety:'na',icon:x.ic});save();draw();toast('⭐ « '+esc(x.name||'Lieu')+' » ajouté à vos lieux.')};
+
+/* ===== v6.3 : recherche d'un lieu par son nom, temps à pied / en voiture, photos des lieux ===== */
+const PK=(la,ln)=>'g_'+la.toFixed(4).replace('.','_')+'_'+ln.toFixed(4).replace('.','_');
+let RTR={};
+window.rtFind=async w=>{
+ const i=document.getElementById('rtq_'+w),box=document.getElementById('rtr_'+w);if(!i||!box)return;const q=(i.value||'').trim();
+ if(q.length<2){box.innerHTML='<div class="mut">Tapez au moins 2 lettres.</div>';return}
+ if(!navigator.onLine){box.innerHTML='<div class="mut">📴 Hors ligne : recherche impossible.</div>';return}
+ box.innerHTML='<div class="mut">Recherche…</div>';
+ const o=last||null,vb=o?'&viewbox='+(o.lng-.6)+','+(o.lat+.6)+','+(o.lng+.6)+','+(o.lat-.6):'';
+ const go=async cc=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&q='+encodeURIComponent(q)+cc+vb,{signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}};
+ try{let a=await go('&countrycodes=ci');if(!a.length)a=await go('');
+  RTR[w]=a.map(e=>({lat:+e.lat,lng:+e.lon,name:e.name||(e.display_name||'').split(',')[0],sub:(e.display_name||'').split(',').slice(1,3).join(',').trim()}));
+  box.innerHTML=RTR[w].length?RTR[w].map((e,k)=>'<div class="prow" onclick="rtPick(\''+w+'\','+k+')"><div style="min-width:0"><b>'+esc(e.name)+'</b><div class="mut">'+esc(e.sub)+(o?' · '+fmtKm(dist(o,e)):'')+'</div></div><button class="btn s" style="padding:6px 9px" onclick="event.stopPropagation();galOpen(null,\''+w+'\','+k+')">📷</button></div>').join(''):'<div class="mut">Aucun résultat. Essayez un autre nom (quartier, ville, commerce).</div>'}
+ catch(e){box.innerHTML='<div class="mut">Recherche impossible (réseau lent). Réessayez.</div>'}};
+window.rtPick=(w,k)=>{const e=(RTR[w]||[])[k];if(!e)return;RT[w]={lat:e.lat,lng:e.lng,label:e.name};RT.res=null;rtDraw();render();try{map.setView([e.lat,e.lng],15)}catch(_){}};
+window.rtPhotos=w=>{const p=RT[w];if(p)galOpen({key:PK(p.lat,p.lng),name:p.label||'Lieu',lat:p.lat,lng:p.lng})};
+/* temps à pied réel */
+{const _calc=window.rtCalc;
+ window.rtCalc=async function(){
+  await _calc();if(!RT.res||!RT.res.road)return;
+  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+   const j=await (await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+RT.a.lng+','+RT.a.lat+';'+RT.b.lng+','+RT.b.lat+'?overview=false',{signal:c.signal})).json();clearTimeout(t);
+   const f=j.routes&&j.routes[0];if(f){RT.res.wm=f.distance;RT.res.ws=f.duration;render()}}catch(e){}}}
+/* ---- photos ---- */
+const IDB={db:null,async open(){if(this.db)return this.db;return this.db=await new Promise((res,rej)=>{const r=indexedDB.open('tm_photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+ async all(){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('p').objectStore('p').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error)})},
+ async put(v){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('p','readwrite').objectStore('p').put(v);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})},
+ async del(id){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('p','readwrite').objectStore('p').delete(id);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}};
+const PCATS={facade:'🏠 Façade / entrée',interieur:'🪑 Intérieur',produits:'🛍 Produits / menu',acces:'🛣 Accès / repère',autre:'📷 Autre'};
+let GAL=null,GITEMS=[];
+function shrink(file,max,q){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const s=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',q))};img.onerror=()=>rej(new Error('image illisible'));img.src=u})}
+window.galOpen=async(g,w,k)=>{
+ if(!g&&w){const e=(RTR[w]||[])[k];if(!e)return;g={key:PK(e.lat,e.lng),name:e.name,lat:e.lat,lng:e.lng}}
+ GAL=g;GITEMS=[];
+ let o=document.getElementById('gal');if(!o){o=document.createElement('div');o.id='gal';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99980;background:#0b2a66;color:#fff;overflow:auto;padding:14px 14px 40px';document.body.appendChild(o)}
+ o.style.display='block';
+ o.innerHTML='<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-size:18px">📷 '+esc(g.name)+'</b><button class="btn s" onclick="galClose()">✕ Fermer</button></div><div id="gbody" class="mut" style="margin-top:10px">Chargement des photos…</div><div id="gadd"></div>';
+ const body=document.getElementById('gbody');
+ const [loc,shared,wiki]=await Promise.all([IDB.all().catch(()=>[]),(async()=>{if(!fbDb||!ME)return [];try{const s=await fbDb.ref('photos/'+g.key).limitToLast(12).get();return Object.entries(s.val()||{}).map(([id,v])=>({id,...v}))}catch(e){return []}})(),wikiPics(g.lat,g.lng)]);
+ const mine=loc.filter(p=>p.key===g.key),ids=new Set(mine.map(p=>p.id));
+ mine.forEach(p=>GITEMS.push({id:p.id,src:p.data,cap:p.cap,desc:p.desc,cat:p.cat,t:p.t,who:'Moi'+(p.shared?' · partagée':' · privée'),own:1,shared:!!p.shared}));
+ shared.filter(p=>!ids.has(p.id)).forEach(p=>GITEMS.push({id:p.id,src:p.data,cap:p.cap,desc:p.desc,cat:p.cat,t:p.t,who:p.byName||'Membre',own:ME&&p.by===ME.uid,shared:1,remote:1}));
+ wiki.forEach(p=>GITEMS.push(p));
+ const sec=(t,f)=>{const L=GITEMS.map((x,i)=>[x,i]).filter(([x])=>f(x));return L.length?'<div style="margin:12px 0 6px"><b>'+t+'</b></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">'+L.map(([x,i])=>'<div onclick="galView('+i+')" style="cursor:pointer"><img src="'+esc(x.src)+'" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"><div class="mut" style="font-size:11px;line-height:1.2">'+esc((x.cap||'').slice(0,40))+'</div></div>').join('')+'</div>':''};
+ body.className='';body.innerHTML=(sec('Mes photos',x=>!x.remote&&!x.wiki)+sec('Photos des membres',x=>x.remote)+sec('Wikimedia Commons (libres de droits)',x=>x.wiki))||'<div class="mut">Aucune photo pour ce lieu pour le moment. Soyez le premier à en ajouter !</div>';
+ document.getElementById('gadd').innerHTML='<div class="row" style="margin-top:14px"><button class="btn" onclick="galForm()">➕ Ajouter une photo</button></div>'};
+window.galClose=()=>{const o=document.getElementById('gal');if(o)o.style.display='none';GAL=null};
+async function wikiPics(la,ln){
+ if(!navigator.onLine)return [];
+ try{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+  const j=await (await fetch('https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord='+la+'|'+ln+'&ggsradius=400&ggslimit=9&ggsnamespace=6&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json&origin=*',{signal:c.signal})).json();clearTimeout(t);
+  const strip=s=>String(s||'').replace(/<[^>]*>/g,'').trim();
+  return Object.values((j.query&&j.query.pages)||{}).map(p=>{const i=(p.imageinfo||[])[0];if(!i||!i.thumburl)return null;const m=i.extmetadata||{};
+   return{src:i.thumburl,cap:strip(m.ObjectName&&m.ObjectName.value)||String(p.title||'').replace(/^File:/,''),desc:strip(m.ImageDescription&&m.ImageDescription.value).slice(0,300),cat:'',t:0,who:'Wikimedia · '+(strip(m.Artist&&m.Artist.value).slice(0,40)||'auteur inconnu')+' · '+strip(m.LicenseShortName&&m.LicenseShortName.value),wiki:1}}).filter(Boolean)}catch(e){return []}}
+window.galView=i=>{const x=GITEMS[i];if(!x)return;let v=document.getElementById('gview');if(!v){v=document.createElement('div');v.id='gview';v.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99985;background:#061a44;color:#fff;overflow:auto;padding:12px';document.body.appendChild(v)}
+ v.style.display='block';
+ v.innerHTML='<div class="row" style="justify-content:flex-end"><button class="btn s" onclick="document.getElementById(\'gview\').style.display=\'none\'">✕ Fermer</button></div><img src="'+esc(x.src)+'" style="width:100%;border-radius:10px;margin-top:8px"><div style="margin-top:8px"><b>'+esc(x.cap||'Sans titre')+'</b></div>'+
+  (x.desc?'<div style="margin-top:4px;line-height:1.4">'+esc(x.desc)+'</div>':'')+
+  '<div class="mut" style="margin-top:6px">'+(x.cat&&PCATS[x.cat]?PCATS[x.cat]+' · ':'')+(x.t?new Date(x.t).toLocaleString('fr-FR')+' · ':'')+esc(x.who||'')+'</div>'+
+  (x.own?'<div class="row" style="margin-top:10px"><button class="btn s" onclick="galDel('+i+')">🗑 Supprimer</button></div>':'')};
+window.galDel=async i=>{const x=GITEMS[i];if(!x||!confirm('Supprimer cette photo ?'))return;
+ try{await IDB.del(x.id).catch(()=>{});if(x.shared&&fbDb&&GAL)await fbDb.ref('photos/'+GAL.key+'/'+x.id).remove().catch(()=>{});}catch(e){}
+ document.getElementById('gview').style.display='none';galOpen(GAL)};
+window.galForm=()=>{const a=document.getElementById('gadd');if(!a)return;
+ a.innerHTML='<div class="card" style="margin-top:12px"><b>➕ Nouvelle photo</b><input id="gf" type="file" accept="image/*" style="width:100%;margin-top:8px"><img id="gp" style="display:none;width:100%;border-radius:8px;margin-top:8px">'+
+  '<input id="gc" placeholder="Légende (obligatoire) : ex. Entrée du maquis, côté rue" maxlength="120" style="width:100%;margin-top:8px"><select id="gk" style="width:100%;margin-top:8px">'+Object.keys(PCATS).map(k=>'<option value="'+k+'">'+PCATS[k]+'</option>').join('')+'</select>'+
+  '<textarea id="gd" placeholder="Description : horaires, prix, repères pour trouver le lieu…" maxlength="300" rows="3" style="width:100%;margin-top:8px"></textarea>'+
+  '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="gs"'+(ME?'':' disabled')+'><span class="mut">Partager avec les autres membres (sinon la photo reste privée sur ce téléphone). Évitez de photographier des personnes sans leur accord.</span></label>'+
+  '<div class="mut" style="margin-top:6px">Lieu : '+esc(GAL.name)+' · '+GAL.lat.toFixed(5)+', '+GAL.lng.toFixed(5)+' · date et auteur enregistrés automatiquement.</div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn" onclick="galSave()">Enregistrer</button><button class="btn s" onclick="document.getElementById(\'gadd\').innerHTML=\'\'">Annuler</button></div></div>';
+ document.getElementById('gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=await shrink(f,760,.65),p=document.getElementById('gp');p.src=d;p.style.display='block';p.dataset.d=d}catch(x){toast('Image illisible.')}}};
+window.galSave=async()=>{
+ const p=document.getElementById('gp'),d=p&&p.dataset.d,cap=(document.getElementById('gc').value||'').trim();
+ if(!d){toast('Choisissez une photo.');return}if(!cap){toast('Ajoutez une légende.');return}
+ const rec={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),key:GAL.key,name:GAL.name,lat:GAL.lat,lng:GAL.lng,cap:cap.slice(0,120),desc:(document.getElementById('gd').value||'').trim().slice(0,300),cat:document.getElementById('gk').value,t:Date.now(),data:d,shared:!!(ME&&document.getElementById('gs').checked)};
+ try{await IDB.put(rec)}catch(e){toast('Enregistrement local impossible (stockage plein ?).');return}
+ if(rec.shared){try{await fbDb.ref('photos/'+rec.key+'/'+rec.id).set({data:d,cap:rec.cap,desc:rec.desc,cat:rec.cat,t:rec.t,by:ME.uid,byName:myName(),lat:rec.lat,lng:rec.lng,name:rec.name})}catch(e){toast('Partage impossible : '+esc(e.message||e));rec.shared=false;IDB.put(rec).catch(()=>{})}}
+ toast('✅ Photo enregistrée.');galOpen(GAL)};
+window.poiPhotos=i=>{const x=POIR[i];if(!x)return;galOpen({key:x.id?'c_'+x.id:PK(x.lat,x.lng),name:x.name||x.kind||'Lieu',lat:x.lat,lng:x.lng})};
+
+/* ===== v6.4 : alertes routières (radars, police, gendarmerie, barrages) ===== */
+const RA={radar:{ic:'📸',n:'Radar',perm:1},police:{ic:'👮',n:'Police',h:4},gendarmerie:{ic:'💂',n:'Gendarmerie',h:4},barrage:{ic:'🚧',n:'Barrage / contrôle',h:4}};
+let ALERTS=[],raLayer=null,raAt=0,raPrev=null,raDone={},raOsm={t:0,la:0,ln:0,L:[]};
+const raOn=()=>D.roadAl!==false;
+const bearing=(a,b)=>{const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return (Math.atan2(y,x)/r+360)%360};
+function raActive(a){const T=RA[a.type];if(!T)return false;
+ const gone=Object.values(a.gone||{}).filter(v=>+v>Math.max(a.t||0,...Object.values(a.votes||{}).map(Number),0));
+ if(a.src==='osm')return true;if(T.perm)return gone.length<3;
+ const last=Math.max(a.t||0,...Object.values(a.votes||{}).map(Number));
+ return Date.now()-last<=T.h*3600000&&gone.length<2}
+async function raFetch(o){
+ let com=[];
+ if(ME&&fbDb){try{const d=.05,s=await fbDb.ref('alerts').orderByChild('lat').startAt(o.lat-d).endAt(o.lat+d).limitToFirst(200).get();
+  com=Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<.06)}catch(e){}}
+ if(navigator.onLine&&(Date.now()-raOsm.t>1800000||dist({lat:raOsm.la,lng:raOsm.ln},o)>3000)){
+  raOsm.t=Date.now();raOsm.la=o.lat;raOsm.ln=o.lng;
+  try{const j=await overpass('[out:json][timeout:12];node["highway"="speed_camera"](around:6000,'+o.lat+','+o.lng+');out 40;');
+   raOsm.L=(j.elements||[]).map(e=>({id:'osm'+e.id,type:'radar',lat:e.lat,lng:e.lon,src:'osm',t:0}))}catch(e){}}
+ ALERTS=com.concat(raOsm.L);raDraw()}
+function raDraw(){
+ if(!map)return;if(!raLayer)raLayer=L.layerGroup().addTo(map);raLayer.clearLayers();
+ if(!raOn())return;
+ ALERTS.filter(raActive).forEach(a=>{const T=RA[a.type];
+  const last=Math.max(a.t||0,...Object.values(a.votes||{}).map(Number),0);
+  L.marker([a.lat,a.lng],{icon:L.divIcon({className:'',html:'<div class="pm" style="font-size:24px">'+T.ic+'</div>',iconSize:[28,28],iconAnchor:[14,14]})})
+   .bindTooltip(T.n+(a.src==='osm'?' (carte)':(last?' · '+ago(last):'')),{direction:'top'}).on('click',()=>raAsk(a.id)).addTo(raLayer)})}
+function raWarn(a,d){const T=RA[a.type],txt=T.ic+' '+T.n+' à '+(Math.max(50,Math.round(d/50)*50))+' m';
+ let b=document.getElementById('ralert');if(!b){b=document.createElement('div');b.id='ralert';b.style.cssText='position:fixed;left:10px;right:10px;top:70px;z-index:99970;background:#ff8c00;color:#000;font-weight:700;font-size:20px;padding:14px;border-radius:14px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.5)';document.body.appendChild(b)}
+ b.textContent='⚠️ '+txt+' · Ralentissez';b.style.display='block';clearTimeout(b._t);b._t=setTimeout(()=>{b.style.display='none'},9000);
+ try{if(navigator.vibrate)navigator.vibrate([300,150,300])}catch(e){}
+ try{const c=new (window.AudioContext||window.webkitAudioContext)();[0,.35].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.value=.4;o.connect(g);g.connect(c.destination);o.start(c.currentTime+t);o.stop(c.currentTime+t+.25)})}catch(e){}
+ if(document.hidden&&LN)try{LN.schedule({notifications:[{id:9100+Math.floor(Math.random()*50),title:'⚠️ '+txt,body:'Ralentissez et restez prudent.',channelId:'msgs'}]}).catch(()=>{})}catch(e){}}
+window.roadCheck=function(p){
+ if(!raOn())return;const now=Date.now();
+ if(now-raAt>90000){raAt=now;raFetch(p)}
+ if(!raPrev){raPrev={lat:p.lat,lng:p.lng,t:p.t};return}
+ const mv=dist(raPrev,p);if(mv<15)return;
+ const dt=(p.t-raPrev.t)/1000,sp=dt>0?mv/dt:0,hd=bearing(raPrev,p);raPrev={lat:p.lat,lng:p.lng,t:p.t};
+ ALERTS.forEach(a=>{if(!raActive(a))return;const d=dist(p,a);if(d>1200){delete raDone[a.id];return}if(d>650||sp<4.5)return;
+  const diff=Math.abs(((bearing(p,a)-hd+540)%360)-180);if(diff>55)return;
+  const lvl=d<=250?2:1;if((raDone[a.id]||0)>=lvl)return;raDone[a.id]=lvl;raWarn(a,d)})};
+function raSheet(html){let o=document.getElementById('rash');if(!o){o=document.createElement('div');o.id='rash';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99975;background:rgba(5,20,50,.85);display:flex;align-items:flex-end;justify-content:center;padding:14px';o.onclick=e=>{if(e.target===o)o.style.display='none'};document.body.appendChild(o)}
+ o.style.display='flex';o.innerHTML='<div class="card" style="width:100%;max-width:420px">'+html+'</div>'}
+window.raOpen=()=>{if(!ME){toast('Connectez-vous pour signaler.');return}
+ raSheet('<b>🚨 Signaler à ma position</b><div class="mut" style="margin:4px 0 8px">Les autres conducteurs seront alertés à l\'approche. Ne manipulez pas votre téléphone en conduisant : faites-le à l\'arrêt ou demandez à un passager.</div><div class="grid">'+Object.keys(RA).map(k=>'<button class="btn" onclick="raReport(\''+k+'\')">'+RA[k].ic+' '+RA[k].n+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Annuler</button></div>')};
+window.raReport=async type=>{
+ document.getElementById('rash').style.display='none';
+ const o=last||await getPos();if(!o){toast('Position introuvable.');return}
+ const near=ALERTS.find(a=>a.type===type&&raActive(a)&&dist(a,o)<150&&a.src!=='osm');
+ try{if(near){await fbDb.ref('alerts/'+near.id+'/votes/'+ME.uid).set(Date.now());near.votes=Object.assign(near.votes||{},{[ME.uid]:Date.now()});toast('👍 Déjà signalé : confirmé.')}
+  else{const r=fbDb.ref('alerts').push(),a={type,lat:+o.lat.toFixed(5),lng:+o.lng.toFixed(5),t:Date.now(),by:ME.uid};await r.set(a);ALERTS.push({id:r.key,...a});toast('✅ '+RA[type].n+' signalé. Merci !')}
+  raDraw()}catch(e){toast('Signalement impossible : '+esc(e.message||e))}};
+window.raAsk=id=>{const a=ALERTS.find(x=>x.id===id);if(!a)return;const T=RA[a.type];
+ const own=ME&&(a.by===ME.uid||IS_ADMIN)&&a.src!=='osm';
+ raSheet('<b>'+T.ic+' '+T.n+'</b><div class="mut" style="margin:4px 0 8px">'+(a.src==='osm'?'Radar issu de la carte OpenStreetMap.':'Signalé '+ago(a.t||0)+' · '+Object.keys(a.votes||{}).length+' confirmation(s)')+'</div>'+
+  (a.src==='osm'||!ME?'':'<div class="row"><button class="btn" onclick="raVote(\''+id+'\',\'votes\')">👍 Toujours là</button><button class="btn s" onclick="raVote(\''+id+'\',\'gone\')">👎 Plus là</button>'+(own?'<button class="btn s" onclick="raDel(\''+id+'\')">🗑</button>':'')+'</div>')+
+  '<div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Fermer</button></div>')};
+window.raVote=async(id,k)=>{const a=ALERTS.find(x=>x.id===id);if(!a||!ME)return;
+ try{await fbDb.ref('alerts/'+id+'/'+k+'/'+ME.uid).set(Date.now());a[k]=Object.assign(a[k]||{},{[ME.uid]:Date.now()});document.getElementById('rash').style.display='none';raDraw();toast(k==='votes'?'👍 Merci.':'👎 Noté, merci.')}catch(e){toast(esc(e.message||e))}};
+window.raDel=async id=>{if(!confirm('Supprimer ce signalement ?'))return;try{await fbDb.ref('alerts/'+id).remove();ALERTS=ALERTS.filter(x=>x.id!==id);document.getElementById('rash').style.display='none';raDraw()}catch(e){toast(esc(e.message||e))}};
+window.setRoadAl=v=>{D.roadAl=!!v;save();raDraw();raBtn();render()};
+function raBtn(){const b=document.getElementById('rabtn');if(b)b.style.display=(raOn()&&ME)?'block':'none'}
+function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label></div>'}
+(function(){const b=document.createElement('button');b.id='rabtn';b.className='btn';b.textContent='🚨';b.setAttribute('aria-label','Signaler un radar ou un contrôle');b.style.cssText='position:absolute;left:8px;bottom:150px;z-index:1000;width:48px;height:48px;padding:0;font-size:24px;border-radius:50%;background:#c0392b;display:none';b.onclick=()=>raOpen();document.getElementById('app').appendChild(b);setInterval(raBtn,3000);setTimeout(()=>{raBtn();if(map&&raOn())raDraw()},1500)})();
 
 fbInit();
 
