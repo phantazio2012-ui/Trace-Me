@@ -1,2 +1,1 @@
-Demande d'activation des commandes à distance par l'administrateur, et fenêtre d'autorisation pour les utilisateurs
-Recherche réduite à une loupe, utilisateurs actifs (bleu) et inactifs (orange) sur la carte
+Alertes routières (radars, police, gendarmerie, barrages) ; recherche et tri par date dans Lieux

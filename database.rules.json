@@ -100,6 +100,25 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "alerts": {
+      ".read": "auth != null",
+      ".indexOn": ["lat"],
+      "$id": {
+        ".write": "auth != null && !root.child('blocked').child(auth.uid).exists() && ((!data.exists() && newData.child('by').val() === auth.uid) || (data.exists() && (data.child('by').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['type','lat','lng','by','t']) && newData.child('type').isString() && newData.child('lat').isNumber() && newData.child('lng').isNumber())",
+        "votes": { "$u": { ".write": "auth != null && auth.uid === $u && !root.child('blocked').child(auth.uid).exists()" } },
+        "gone": { "$u": { ".write": "auth != null && auth.uid === $u && !root.child('blocked').child(auth.uid).exists()" } }
+      }
+    },
+    "photos": {
+      ".read": "auth != null",
+      "$key": {
+        "$pid": {
+          ".write": "auth != null && !root.child('blocked').child(auth.uid).exists() && ((!data.exists() && newData.child('by').val() === auth.uid) || (data.exists() && (data.child('by').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['data','cap','by','t']) && newData.child('data').isString() && newData.child('data').val().length < 200000 && newData.child('cap').isString() && newData.child('cap').val().length <= 120)"
+        }
+      }
+    },
     "commerces": {
       ".read": "auth != null",
       ".indexOn": ["lat"],
