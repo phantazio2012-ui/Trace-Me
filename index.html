@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.4.0';
+window.__BV='6.4.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -192,7 +192,7 @@ const setSt=t=>document.getElementById('st').textContent=t;
 
 async function startTrack(){
  if(tracking)return;
- D.sess++;last=null;anchor=null;curStop=null;tracking=true;paused=false;D.wasTracking=true;save();
+ D.sess++;last=null;anchor=null;curStop=null;KF=null;startedAt=Date.now();tracking=true;paused=false;D.wasTracking=true;save();
  setSt('Démarrage du GPS…');render();if(window.cloudTick)setTimeout(()=>cloudTick(true),1500);
  try{
   if(native){
@@ -201,7 +201,7 @@ async function startTrack(){
    watchId=await BG.addWatcher({
      backgroundTitle:'Suivi des déplacements actif',
      backgroundMessage:'Enregistrement du trajet et des arrêts en cours',
-     requestPermissions:true,stale:false,distanceFilter:(window.GPS_DF?GPS_DF():MIN_STEP)
+     requestPermissions:true,stale:true,distanceFilter:(window.GPS_DF?GPS_DF():MIN_STEP)
    },(loc,err)=>{
      if(err){ if(err.code==='NOT_AUTHORIZED'){ if(confirm('L\'application a besoin de la localisation. Ouvrir les réglages ?'))BG.openSettings(); stopTrack(); } else setSt('GPS : '+(err.message||err.code)); return }
      onPos(loc);
@@ -221,9 +221,27 @@ async function stopTrack(manual){
  if(window.cloudTick)cloudTick(true);
 }
 let farHits=0;
+let KF=null,startedAt=0,provT=0;
+// filtre de Kalman simple : lisse le « bruit » du GPS (trajet en zigzag) en pondérant chaque point par sa précision
+function kfApply(p,spd){
+ if(!KF||p.t-KF.t>60000||p.t<KF.t){KF={lat:p.lat,lng:p.lng,v:Math.max(p.acc,3)*Math.max(p.acc,3),t:p.t};return p}
+ const dt=Math.max(.5,(p.t-KF.t)/1000),q=Math.max(3,spd||0);KF.v+=dt*q*q;
+ const A=Math.max(p.acc,3)*Math.max(p.acc,3),K=KF.v/(KF.v+A);
+ KF.lat+=K*(p.lat-KF.lat);KF.lng+=K*(p.lng-KF.lng);KF.v=(1-K)*KF.v;KF.t=p.t;
+ return Object.assign({},p,{lat:KF.lat,lng:KF.lng})}
 async function onPos(loc){
- if(paused||!loc||loc.accuracy>MAX_ACC)return;
- const p={t:loc.time||Date.now(),lat:loc.latitude,lng:loc.longitude,acc:Math.round(loc.accuracy),s:D.sess};
+ if(paused||!loc)return;
+ const now=Date.now(),acc0=+loc.accuracy||999,age=now-(loc.time||now);
+ // calibrage rapide : on affiche tout de suite une position approximative, mais on n'enregistre que les points précis.
+ // Si aucun point précis n'arrive en 40 s, on assouplit un peu le seuil (jamais au-delà de 60 m).
+ const gate=(!last&&startedAt&&now-startedAt>40000)?Math.min(60,MAX_ACC*2):MAX_ACC;
+ if(acc0>150)return;
+ if(acc0>gate||age>90000){
+  if(!last&&now-provT>2500){provT=now;setSt('Calibrage du GPS… ±'+Math.round(acc0)+' m');try{draw({lat:loc.latitude,lng:loc.longitude})}catch(e){}}
+  return}
+ if(last&&acc0>20){const dt=((loc.time||now)-last.t)/1000;if(dt>0&&dt<30&&dist(last,{lat:loc.latitude,lng:loc.longitude})/dt>55)return} // saut impossible (>200 km/h)
+ let p={t:loc.time||now,lat:loc.latitude,lng:loc.longitude,acc:Math.round(acc0),s:D.sess};
+ p=kfApply(p,loc.speed>0?loc.speed:0);
  lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);if(window.roadCheck)try{roadCheck(p)}catch(e){}
  // anti-dérive : à l'arrêt le GPS « bouge » tout seul de quelques dizaines de mètres. Tant qu'on reste dans le rayon d'arrêt
  // (au moins 1,5 × l'imprécision du point), on n'enregistre rien et on n'ajoute aucune distance.
