@@ -1,1 +1,2 @@
 Alertes routières (radars, police, gendarmerie, barrages) ; recherche et tri par date dans Lieux
+GPS plus stable (lissage des positions) et calibrage plus rapide au démarrage du suivi
