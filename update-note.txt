@@ -1,2 +1,3 @@
 Alertes routières (radars, police, gendarmerie, barrages) ; recherche et tri par date dans Lieux
 GPS plus stable (lissage des positions) et calibrage plus rapide au démarrage du suivi
+Marquer un radar, contrôle ou zone dangereuse n'importe où sur la carte (appui long), visible par tous ; suggestion automatique après un arrêt sur la route ; partage de lieux
