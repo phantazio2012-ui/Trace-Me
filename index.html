@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.4.1';
+window.__BV='6.5.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -442,6 +442,10 @@ function render(){
   if(D.places.length)plList();
  }
 }
+window.plShare=async id=>{const p=D.places.find(x=>x.id===id);if(!p)return;if(!ME||!fbDb){toast('Connectez-vous pour partager.');return}
+ if(p.shared){toast('Déjà partagé avec les autres membres.');return}
+ if(!confirm('Partager « '+pname(p)+' » avec tous les membres ? Son nom et sa position seront visibles dans la recherche de lieux. Ne partagez pas votre domicile.'))return;
+ try{await fbDb.ref('commerces').push({name:pname(p).slice(0,60),cat:'autre',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6),tel:'',by:ME.uid,t:TS()});p.shared=1;save();toast('🌍 Lieu partagé.');plList()}catch(e){toast('Partage impossible : '+esc(e.message||e))}};
 let PLQ='',PLS='vis',PLP='all';
 function plList(){
  const el=document.getElementById('pllist');if(!el)return;
@@ -455,7 +459,7 @@ function plList(){
    return '<div class="card"><div class="row" style="justify-content:space-between"><b>'+esc(pname(p))+'</b>'+safetyTag(p)+'</div>'+
    '<div class="mut">'+vs.length+' visite(s)'+(lastV?' · dernière : '+fmtDT(lastV):'')+(o.first&&vs.length>1?' · première : '+fmtDT(o.first):'')+'</div>'+(p.note?'<div style="margin-top:4px">📝 '+esc(p.note)+'</div>':'')+
    '<div class="row" style="margin-top:6px"><select onchange="setIcon(\''+p.id+'\',this.value)">'+ICONS.map(k=>'<option value="'+k+'"'+((p.icon||'📍')===k?' selected':'')+'>'+k+'</option>').join('')+'</select><select onchange="setSafe(\''+p.id+'\',this.value)">'+['na','ok','warn','bad'].map(k=>'<option value="'+k+'"'+((p.safety||'na')===k?' selected':'')+'>'+SAF[k][0]+'</option>').join('')+'</select>'+
-   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="editNote(\''+p.id+'\')">📝 Note</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button><button class="btn s" onclick="galOpen({key:PK('+p.lat+','+p.lng+'),name:\''+esc(pname(p)).replace(/'/g,"\\'")+'\',lat:'+p.lat+',lng:'+p.lng+'})">📷</button></div></div>'}).join(''):'<div class="mut">Aucun lieu ne correspond.</div>'}
+   '<button class="btn s" onclick="renamePlace(\''+p.id+'\')">Renommer</button><button class="btn s" onclick="editNote(\''+p.id+'\')">📝 Note</button><button class="btn s" onclick="goTo('+p.lat+','+p.lng+')">Voir</button><button class="btn s" onclick="plShare(\''+p.id+'\')">'+(p.shared?'🌍 Partagé':'🌍 Partager')+'</button><button class="btn s" onclick="galOpen({key:PK('+p.lat+','+p.lng+'),name:\''+esc(pname(p)).replace(/'/g,"\\'")+'\',lat:'+p.lat+',lng:'+p.lng+'})">📷</button></div></div>'}).join(''):'<div class="mut">Aucun lieu ne correspond.</div>'}
 window.goTo=(a,b)=>{if(map)map.setView([a,b],17)};
 const _render=render;
 render=function(){_render();
@@ -1576,7 +1580,7 @@ window.galSave=async()=>{
 window.poiPhotos=i=>{const x=POIR[i];if(!x)return;galOpen({key:x.id?'c_'+x.id:PK(x.lat,x.lng),name:x.name||x.kind||'Lieu',lat:x.lat,lng:x.lng})};
 
 /* ===== v6.4 : alertes routières (radars, police, gendarmerie, barrages) ===== */
-const RA={radar:{ic:'📸',n:'Radar',perm:1},police:{ic:'👮',n:'Police',h:4},gendarmerie:{ic:'💂',n:'Gendarmerie',h:4},barrage:{ic:'🚧',n:'Barrage / contrôle',h:4}};
+const RA={radar:{ic:'📸',n:'Radar',perm:1},police:{ic:'👮',n:'Police',h:4},gendarmerie:{ic:'💂',n:'Gendarmerie',h:4},barrage:{ic:'🚧',n:'Barrage / contrôle',h:4},danger:{ic:'⚠️',n:'Zone dangereuse',h:24},accident:{ic:'🚗',n:'Accident',h:3}};
 let ALERTS=[],raLayer=null,raAt=0,raPrev=null,raDone={},raOsm={t:0,la:0,ln:0,L:[]};
 const raOn=()=>D.roadAl!==false;
 const bearing=(a,b)=>{const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return (Math.atan2(y,x)/r+360)%360};
@@ -1591,8 +1595,8 @@ async function raFetch(o){
   com=Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<.06)}catch(e){}}
  if(navigator.onLine&&(Date.now()-raOsm.t>1800000||dist({lat:raOsm.la,lng:raOsm.ln},o)>3000)){
   raOsm.t=Date.now();raOsm.la=o.lat;raOsm.ln=o.lng;
-  try{const j=await overpass('[out:json][timeout:12];node["highway"="speed_camera"](around:6000,'+o.lat+','+o.lng+');out 40;');
-   raOsm.L=(j.elements||[]).map(e=>({id:'osm'+e.id,type:'radar',lat:e.lat,lng:e.lon,src:'osm',t:0}))}catch(e){}}
+  try{const ar='(around:6000,'+o.lat+','+o.lng+')',j=await overpass('[out:json][timeout:12];(node["highway"="speed_camera"]'+ar+';node["enforcement"="maxspeed"]'+ar+';node["military"="checkpoint"]'+ar+';node["barrier"="checkpoint"]'+ar+';);out 80;');
+   raOsm.L=(j.elements||[]).map(e=>{const t=e.tags||{};return{id:'osm'+e.id,type:(t.military==='checkpoint'||t.barrier==='checkpoint')?'barrage':'radar',lat:e.lat,lng:e.lon,src:'osm',t:0}})}catch(e){}}
  ALERTS=com.concat(raOsm.L);raDraw()}
 function raDraw(){
  if(!map)return;if(!raLayer)raLayer=L.layerGroup().addTo(map);raLayer.clearLayers();
@@ -1607,8 +1611,26 @@ function raWarn(a,d){const T=RA[a.type],txt=T.ic+' '+T.n+' à '+(Math.max(50,Mat
  try{if(navigator.vibrate)navigator.vibrate([300,150,300])}catch(e){}
  try{const c=new (window.AudioContext||window.webkitAudioContext)();[0,.35].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.value=.4;o.connect(g);g.connect(c.destination);o.start(c.currentTime+t);o.stop(c.currentTime+t+.25)})}catch(e){}
  if(document.hidden&&LN)try{LN.schedule({notifications:[{id:9100+Math.floor(Math.random()*50),title:'⚠️ '+txt,body:'Ralentissez et restez prudent.',channelId:'msgs'}]}).catch(()=>{})}catch(e){}}
+const raAutoOn=()=>D.raAuto!==false;
+let raPF=null,raFast=false,raSt=null,raSugT=0;
+function raAutoStep(p){
+ if(!raAutoOn())return;
+ if(raPF){const dt=(p.t-raPF.t)/1000;
+  if(dt>0&&dt<=600){const s=dist(raPF,p)/dt;
+   if(raSt&&s>=4){const d=p.t-raSt.t;if(d>=15000&&d<=240000&&p.t-raSugT>600000&&!findPlace(raSt,60)&&!ALERTS.some(a=>raActive(a)&&dist(a,raSt)<150)){raSugT=p.t;raSuggest({lat:raSt.lat,lng:raSt.lng})}raSt=null}
+   else if(!raSt&&raFast&&s<1.5){raSt={lat:raPF.lat,lng:raPF.lng,t:raPF.t};raFast=false}
+   else if(s>=6)raFast=true}}
+ raPF={lat:p.lat,lng:p.lng,t:p.t}}
+function raSuggest(pos){
+ if(document.hidden)return;
+ let b=document.getElementById('rasug');if(!b){b=document.createElement('div');b.id='rasug';b.className='card';b.style.cssText='position:fixed;left:10px;right:10px;bottom:110px;z-index:99960;box-shadow:0 4px 18px rgba(0,0,0,.5)';document.body.appendChild(b)}
+ window.RASUG=pos;b.style.display='block';
+ b.innerHTML='<b>🚧 Vous venez de vous arrêter sur la route.</b><div class="mut">Contrôle ou barrage ? Un appui prévient les autres conducteurs.</div><div class="row" style="margin-top:6px"><button class="btn s" onclick="raSugGo(\'police\')">👮 Police</button><button class="btn s" onclick="raSugGo(\'gendarmerie\')">💂 Gendarmerie</button><button class="btn s" onclick="raSugGo(\'barrage\')">🚧 Barrage</button><button class="btn s" onclick="raSugGo(null)">Non</button></div>';
+ clearTimeout(b._t);b._t=setTimeout(()=>{b.style.display='none'},20000)}
+window.raSugGo=t=>{const b=document.getElementById('rasug');if(b)b.style.display='none';if(t&&window.RASUG)raReport(t,window.RASUG)};
 window.roadCheck=function(p){
  if(!raOn())return;const now=Date.now();
+ try{raAutoStep(p)}catch(e){}
  if(now-raAt>90000){raAt=now;raFetch(p)}
  if(!raPrev){raPrev={lat:p.lat,lng:p.lng,t:p.t};return}
  const mv=dist(raPrev,p);if(mv<15)return;
@@ -1618,11 +1640,12 @@ window.roadCheck=function(p){
   const lvl=d<=250?2:1;if((raDone[a.id]||0)>=lvl)return;raDone[a.id]=lvl;raWarn(a,d)})};
 function raSheet(html){let o=document.getElementById('rash');if(!o){o=document.createElement('div');o.id='rash';o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:99975;background:rgba(5,20,50,.85);display:flex;align-items:flex-end;justify-content:center;padding:14px';o.onclick=e=>{if(e.target===o)o.style.display='none'};document.body.appendChild(o)}
  o.style.display='flex';o.innerHTML='<div class="card" style="width:100%;max-width:420px">'+html+'</div>'}
-window.raOpen=()=>{if(!ME){toast('Connectez-vous pour signaler.');return}
- raSheet('<b>🚨 Signaler à ma position</b><div class="mut" style="margin:4px 0 8px">Les autres conducteurs seront alertés à l\'approche. Ne manipulez pas votre téléphone en conduisant : faites-le à l\'arrêt ou demandez à un passager.</div><div class="grid">'+Object.keys(RA).map(k=>'<button class="btn" onclick="raReport(\''+k+'\')">'+RA[k].ic+' '+RA[k].n+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Annuler</button></div>')};
-window.raReport=async type=>{
+let RAPOS=null;
+window.raOpen=pos=>{if(!ME){toast('Connectez-vous pour signaler.');return}RAPOS=pos&&pos.lat?pos:null;
+ raSheet('<b>🚨 Signaler '+(RAPOS?'à ce point de la carte':'à ma position')+'</b><div class="mut">Visible par tous les membres.</div><div class="mut" style="margin:4px 0 8px">Les autres conducteurs seront alertés à l\'approche. Ne manipulez pas votre téléphone en conduisant : faites-le à l\'arrêt ou demandez à un passager.</div><div class="grid">'+Object.keys(RA).map(k=>'<button class="btn" onclick="raReport(\''+k+'\')">'+RA[k].ic+' '+RA[k].n+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Annuler</button></div>')};
+window.raReport=async(type,pos)=>{
  document.getElementById('rash').style.display='none';
- const o=last||await getPos();if(!o){toast('Position introuvable.');return}
+ const o=(pos&&pos.lat)?pos:(RAPOS||last||await getPos());if(!o){toast('Position introuvable.');return}
  const near=ALERTS.find(a=>a.type===type&&raActive(a)&&dist(a,o)<150&&a.src!=='osm');
  try{if(near){await fbDb.ref('alerts/'+near.id+'/votes/'+ME.uid).set(Date.now());near.votes=Object.assign(near.votes||{},{[ME.uid]:Date.now()});toast('👍 Déjà signalé : confirmé.')}
   else{const r=fbDb.ref('alerts').push(),a={type,lat:+o.lat.toFixed(5),lng:+o.lng.toFixed(5),t:Date.now(),by:ME.uid};await r.set(a);ALERTS.push({id:r.key,...a});toast('✅ '+RA[type].n+' signalé. Merci !')}
@@ -1635,10 +1658,22 @@ window.raAsk=id=>{const a=ALERTS.find(x=>x.id===id);if(!a)return;const T=RA[a.ty
 window.raVote=async(id,k)=>{const a=ALERTS.find(x=>x.id===id);if(!a||!ME)return;
  try{await fbDb.ref('alerts/'+id+'/'+k+'/'+ME.uid).set(Date.now());a[k]=Object.assign(a[k]||{},{[ME.uid]:Date.now()});document.getElementById('rash').style.display='none';raDraw();toast(k==='votes'?'👍 Merci.':'👎 Noté, merci.')}catch(e){toast(esc(e.message||e))}};
 window.raDel=async id=>{if(!confirm('Supprimer ce signalement ?'))return;try{await fbDb.ref('alerts/'+id).remove();ALERTS=ALERTS.filter(x=>x.id!==id);document.getElementById('rash').style.display='none';raDraw()}catch(e){toast(esc(e.message||e))}};
+(function(){
+ const el=map&&map.getContainer();if(!el)return;let tm=null,sx=0,sy=0,ev=null;
+ const cancel=()=>{clearTimeout(tm);tm=null};
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('.leaflet-marker-icon,.leaflet-control'))return;sx=e.clientX;sy=e.clientY;ev=e;cancel();
+  tm=setTimeout(()=>{tm=null;try{const ll=map.mouseEventToLatLng(ev);if(navigator.vibrate)navigator.vibrate(40);
+   raSheet('<b>📍 Marquer ce point</b><div class="mut" style="margin:4px 0 8px">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+' · visible par tous les membres</div><div class="grid">'+Object.keys(RA).map(k=>'<button class="btn" onclick="raReport(\''+k+'\',{lat:'+ll.lat+',lng:'+ll.lng+'})">'+RA[k].ic+' '+RA[k].n+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Annuler</button></div>')}catch(x){}},650)});
+ el.addEventListener('pointermove',e=>{if(tm&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10))cancel()});
+ ['pointerup','pointercancel','pointerleave'].forEach(n=>el.addEventListener(n,cancel))})();
 window.setRoadAl=v=>{D.roadAl=!!v;save();raDraw();raBtn();render()};
 function raBtn(){const b=document.getElementById('rabtn');if(b)b.style.display=(raOn()&&ME)?'block':'none'}
-function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label></div>'}
-(function(){const b=document.createElement('button');b.id='rabtn';b.className='btn';b.textContent='🚨';b.setAttribute('aria-label','Signaler un radar ou un contrôle');b.style.cssText='position:absolute;left:8px;bottom:150px;z-index:1000;width:48px;height:48px;padding:0;font-size:24px;border-radius:50%;background:#c0392b;display:none';b.onclick=()=>raOpen();document.getElementById('app').appendChild(b);setInterval(raBtn,3000);setTimeout(()=>{raBtn();if(map&&raOn())raDraw()},1500)})();
+function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(raAutoOn()?'checked':'')+' onchange="D.raAuto=this.checked;save();render()" style="margin-top:3px"><span><b>Suggestion automatique</b><br><span class="mut">Si vous vous arrêtez brusquement sur la route (15 s à 4 min), l\'application vous propose de signaler un contrôle ou un barrage. Rien n\'est envoyé sans votre appui.</span></span></label><div class="mut" style="margin-top:8px">💡 Astuce : appuyez longuement sur la carte pour marquer un point à distance.</div></div>'}
+(function(){
+ const ref=()=>{if(document.hidden||!raOn()||!map)return;const c=map.getCenter();raFetch({lat:c.lat,lng:c.lng})};
+ try{map.on('moveend',()=>{clearTimeout(window._raT);window._raT=setTimeout(()=>{if(map.getZoom()>=12)ref()},1500)})}catch(e){}
+ setInterval(ref,60000);setTimeout(ref,4000)})();
+(function(){const b=document.createElement('button');b.id='rabtn';b.className='btn';b.textContent='🚨';b.setAttribute('aria-label','Signaler un radar ou un contrôle');b.style.cssText='position:absolute;left:8px;bottom:150px;z-index:1000;width:48px;height:48px;padding:0;font-size:24px;border-radius:50%;background:#c0392b;display:none';b.onclick=()=>raOpen(null);document.getElementById('app').appendChild(b);setInterval(raBtn,3000);setTimeout(()=>{raBtn();if(map&&raOn())raDraw()},1500)})();
 
 fbInit();
 
