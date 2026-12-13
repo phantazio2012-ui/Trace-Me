@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.5.0';
+window.__BV='6.6.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -242,7 +242,7 @@ async function onPos(loc){
  if(last&&acc0>20){const dt=((loc.time||now)-last.t)/1000;if(dt>0&&dt<30&&dist(last,{lat:loc.latitude,lng:loc.longitude})/dt>55)return} // saut impossible (>200 km/h)
  let p={t:loc.time||now,lat:loc.latitude,lng:loc.longitude,acc:Math.round(acc0),s:D.sess};
  p=kfApply(p,loc.speed>0?loc.speed:0);
- lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);if(window.roadCheck)try{roadCheck(p)}catch(e){}
+ lastSeen=Date.now();setSt('Suivi actif · ±'+p.acc+' m');if(window.pushLive)pushLive(p);if(window.roadCheck)try{roadCheck(p)}catch(e){}if(window.trafficSample)try{trafficSample(p,loc.speed)}catch(e){}
  // anti-dérive : à l'arrêt le GPS « bouge » tout seul de quelques dizaines de mètres. Tant qu'on reste dans le rayon d'arrêt
  // (au moins 1,5 × l'imprécision du point), on n'enregistre rien et on n'ajoute aucune distance.
  const R=Math.max(STOP_R+10,p.acc*2),dA=anchor?dist(anchor,p):0,far=!!anchor&&dA>R;
@@ -1668,12 +1668,69 @@ window.raDel=async id=>{if(!confirm('Supprimer ce signalement ?'))return;try{awa
  ['pointerup','pointercancel','pointerleave'].forEach(n=>el.addEventListener(n,cancel))})();
 window.setRoadAl=v=>{D.roadAl=!!v;save();raDraw();raBtn();render()};
 function raBtn(){const b=document.getElementById('rabtn');if(b)b.style.display=(raOn()&&ME)?'block':'none'}
-function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(raAutoOn()?'checked':'')+' onchange="D.raAuto=this.checked;save();render()" style="margin-top:3px"><span><b>Suggestion automatique</b><br><span class="mut">Si vous vous arrêtez brusquement sur la route (15 s à 4 min), l\'application vous propose de signaler un contrôle ou un barrage. Rien n\'est envoyé sans votre appui.</span></span></label><div class="mut" style="margin-top:8px">💡 Astuce : appuyez longuement sur la carte pour marquer un point à distance.</div></div>'}
+function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(raAutoOn()?'checked':'')+' onchange="D.raAuto=this.checked;save();render()" style="margin-top:3px"><span><b>Suggestion automatique</b><br><span class="mut">Si vous vous arrêtez brusquement sur la route (15 s à 4 min), l\'application vous propose de signaler un contrôle ou un barrage. Rien n\'est envoyé sans votre appui.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(D.trafShare!==false?'checked':'')+' onchange="setTrafShare(this.checked)" style="margin-top:3px"><span><b>🚦 Contribuer au trafic (anonyme)</b><br><span class="mut">Quand vous roulez, la vitesse moyenne et la zone (environ 275 m) sont envoyées <b>sans votre nom</b>, pour afficher le trafic aux autres membres. Les données sont effacées après 30 minutes.</span></span></label><div class="mut" style="margin-top:8px">💡 Astuce : appuyez longuement sur la carte pour marquer un point à distance.</div></div>'}
 (function(){
  const ref=()=>{if(document.hidden||!raOn()||!map)return;const c=map.getCenter();raFetch({lat:c.lat,lng:c.lng})};
  try{map.on('moveend',()=>{clearTimeout(window._raT);window._raT=setTimeout(()=>{if(map.getZoom()>=12)ref()},1500)})}catch(e){}
  setInterval(ref,60000);setTimeout(ref,4000)})();
 (function(){const b=document.createElement('button');b.id='rabtn';b.className='btn';b.textContent='🚨';b.setAttribute('aria-label','Signaler un radar ou un contrôle');b.style.cssText='position:absolute;left:8px;bottom:150px;z-index:1000;width:48px;height:48px;padding:0;font-size:24px;border-radius:50%;background:#c0392b;display:none';b.onclick=()=>raOpen(null);document.getElementById('app').appendChild(b);setInterval(raBtn,3000);setTimeout(()=>{raBtn();if(map&&raOn())raDraw()},1500)})();
+
+/* ===== v6.6 : mode satellite + trafic communautaire ===== */
+let satL=null,satLab=null,trL=null,trOn=false,trT=0;
+const satAvail=()=>!!map;
+function setSat(on){
+ D.sat=!!on;try{save()}catch(e){}
+ if(!map)return;
+ if(on){
+  if(!satL){satL=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagerie © Esri, Maxar, Earthstar Geographics'});
+   satLab=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,pane:'overlayPane',opacity:.95})}
+  satL.addTo(map);satLab.addTo(map);satL.bringToBack&&satL.setZIndex(2)}
+ else{if(satL)map.removeLayer(satL);if(satLab)map.removeLayer(satLab)}
+ const b=document.getElementById('satbtn');if(b){b.style.outline=on?'3px solid #ffd23f':'none'}}
+window.toggleSat=()=>setSat(!D.sat);
+/* trafic : échantillons anonymes de vitesse par case de ~275 m */
+const TC=.0025,tband=la=>Math.round(la/TC),tcell=ln=>Math.round(ln/TC);
+let trLast={k:'',t:0},trMax=[],trOnShare=()=>D.trafShare!==false;
+window.trafficSample=function(p,spd){
+ if(!trOnShare()||!ME||!fbDb)return;
+ const now=Date.now();let v=(spd!=null&&spd>=0)?spd:null;
+ if(v==null&&raPrev){const dt=(p.t-raPrev.t)/1000;if(dt>0)v=dist(raPrev,p)/dt}
+ if(v==null)return;
+ trMax.push([now,v]);trMax=trMax.filter(x=>now-x[0]<180000);
+ const inVeh=Math.max(...trMax.map(x=>x[1]))>=7;           // a roulé à plus de 25 km/h dans les 3 dernières minutes
+ if(!inVeh)return;                                          // piétons exclus
+ const b=tband(p.lat),c=tcell(p.lng),k=b+'/'+c;
+ if(trLast.k===k&&now-trLast.t<45000)return;trLast={k,t:now};
+ fbDb.ref('traffic/'+b+'/'+c).push({v:Math.round(v*3.6),t:Date.now()}).catch(()=>{})};
+async function trFetch(){
+ if(!map||!ME||!fbDb)return;
+ const bd=map.getBounds(),b1=tband(bd.getSouth()),b2=tband(bd.getNorth());
+ if(map.getZoom()<13||b2-b1>14){if(trL)trL.clearLayers();return}
+ const out={},stale={},now=Date.now();
+ await Promise.all(Array.from({length:b2-b1+1},(_,i)=>b1+i).map(async b=>{
+  try{const s=await fbDb.ref('traffic/'+b).get(),v=s.val()||{};
+   Object.entries(v).forEach(([c,e])=>Object.entries(e).forEach(([id,r])=>{
+    if(now-r.t>1800000){stale['traffic/'+b+'/'+c+'/'+id]=null;return}
+    if(now-r.t>900000)return;(out[b+'/'+c]=out[b+'/'+c]||[]).push(r.v)}))}catch(e){}}));
+ if(Object.keys(stale).length)fbDb.ref().update(Object.fromEntries(Object.entries(stale).slice(0,60))).catch(()=>{});
+ if(!trL)trL=L.layerGroup().addTo(map);trL.clearLayers();
+ Object.entries(out).forEach(([k,a])=>{const [b,c]=k.split('/').map(Number),v=a.reduce((s,x)=>s+x,0)/a.length;
+  const col=v<12?'#e53935':v<25?'#ff9800':'#2ecc71';
+  L.rectangle([[(b-.5)*TC,(c-.5)*TC],[(b+.5)*TC,(c+.5)*TC]],{color:col,weight:0,fillColor:col,fillOpacity:.5,interactive:true}).bindTooltip('~'+Math.round(v)+' km/h · '+a.length+' mesure(s)').addTo(trL)});
+ const lg=document.getElementById('trleg');if(lg)lg.textContent=Object.keys(out).length?'🔴 bloqué · 🟠 lent · 🟢 fluide':'Pas encore de données ici (alimenté par les membres en déplacement)'}
+window.toggleTraffic=()=>{trOn=!trOn;D.traf=trOn;try{save()}catch(e){}
+ const b=document.getElementById('trbtn'),lg=document.getElementById('trleg');
+ if(b)b.style.outline=trOn?'3px solid #ffd23f':'none';if(lg)lg.style.display=trOn?'block':'none';
+ if(trOn){if(!ME){toast('Connectez-vous pour voir le trafic.')}trFetch()}else if(trL)trL.clearLayers()};
+window.setTrafShare=v=>{D.trafShare=!!v;save();render()};
+(function(){
+ const mk=(id,t,bot,fn,lab)=>{const b=document.createElement('button');b.id=id;b.className='btn';b.textContent=t;b.setAttribute('aria-label',lab);b.style.cssText='position:absolute;left:8px;bottom:'+bot+'px;z-index:1000;width:48px;height:48px;padding:0;font-size:22px;border-radius:50%;background:rgba(11,42,102,.96);border:1px solid var(--line)';b.onclick=fn;document.getElementById('app').appendChild(b)};
+ mk('satbtn','🛰️',206,toggleSat,'Mode satellite');mk('trbtn','🚦',262,toggleTraffic,'Trafic');
+ const lg=document.createElement('div');lg.id='trleg';lg.style.cssText='display:none;position:absolute;left:64px;bottom:268px;z-index:1000;background:rgba(11,42,102,.96);padding:6px 10px;border-radius:10px;font-size:12px;max-width:62%';document.getElementById('app').appendChild(lg);
+ if(D.sat)setTimeout(()=>setSat(true),600);
+ if(D.traf)setTimeout(()=>{trOn=false;toggleTraffic()},1500);
+ try{map.on('moveend',()=>{if(trOn){clearTimeout(window._trT);window._trT=setTimeout(trFetch,1200)}})}catch(e){}
+ setInterval(()=>{if(trOn&&!document.hidden)trFetch()},60000)})();
 
 fbInit();
 
