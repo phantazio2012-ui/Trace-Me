@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.6.0';
+window.__BV='6.7.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -1731,6 +1731,70 @@ window.setTrafShare=v=>{D.trafShare=!!v;save();render()};
  if(D.traf)setTimeout(()=>{trOn=false;toggleTraffic()},1500);
  try{map.on('moveend',()=>{if(trOn){clearTimeout(window._trT);window._trT=setTimeout(trFetch,1200)}})}catch(e){}
  setInterval(()=>{if(trOn&&!document.hidden)trFetch()},60000)})();
+
+/* ===== v6.7 : fiche d'un lieu au toucher, avis partagés, trafic Google (option) ===== */
+const RVK=x=>x.id?'c_'+x.id:PK(x.lat,x.lng);
+let PLC=null,PLSEL=0;
+const starsTxt=n=>{n=Math.round(n);return '★'.repeat(n)+'☆'.repeat(5-n)};
+async function rvLoad(key){if(!fbDb||!ME)return [];
+ try{const s=await fbDb.ref('reviews/'+key).limitToLast(40).get();return Object.entries(s.val()||{}).map(([u,v])=>({u,...v})).sort((a,b)=>(b.t||0)-(a.t||0))}catch(e){return []}}
+async function placeResolve(ll){
+ const p={lat:ll.lat,lng:ll.lng};
+ try{const cm=await commNear(p,60),c=cm.map(v=>({v,d:dist(p,v)})).filter(z=>z.d<40).sort((a,b)=>a.d-b.d)[0];
+  if(c){const v=c.v,P=POI[v.cat];return{lat:v.lat,lng:v.lng,name:v.name,kind:P?P.n:'Lieu',ic:P?P.ic:'🏷️',tel:v.tel||'',h:v.h||'',id:v.id,by:v.by,src:'Lieu enregistré par un membre',nv:Object.keys(v.votes||{}).length}}}catch(e){}
+ const po=POIR.find(z=>dist(p,z)<40);if(po)return Object.assign({},po,{src:po.inf?'Lieu enregistré par un membre':'Carte OpenStreetMap'});
+ const sp=(D.places||[]).find(z=>dist(p,z)<40);
+ try{const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);
+  const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&extratags=1&namedetails=1&accept-language=fr&lat='+p.lat+'&lon='+p.lng,{signal:c.signal})).json();clearTimeout(t);
+  const ex=j.extratags||{},nd=j.namedetails||{},q={lat:+j.lat,lng:+j.lon},near=j.lat&&dist(p,q)<80;
+  const nm=near?(j.name||nd.name||nd['name:fr']||''):'';
+  return{lat:near?q.lat:p.lat,lng:near?q.lng:p.lng,name:nm||(sp&&sp.name)||'',kind:String(j.type||'').replace(/_/g,' '),ic:'📍',tel:ex.phone||ex['contact:phone']||'',h:ex.opening_hours||'',addr:String(j.display_name||'').split(',').slice(0,3).join(',').trim(),src:'Carte OpenStreetMap'}}
+ catch(e){return{lat:p.lat,lng:p.lng,name:(sp&&sp.name)||'',kind:'',ic:'📍',tel:'',h:'',src:'Point de la carte'}}}
+function plcDraw(){const x=PLC;if(!x)return;const rv=x.rv||[],avg=rv.length?rv.reduce((s,a)=>s+(+a.r||0),0)/rv.length:0,mine=ME&&rv.find(a=>a.u===ME.uid);
+ const nm=x.name||'Lieu sans nom';
+ raSheet('<div style="max-height:72vh;overflow:auto"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-size:17px">'+(x.ic||'📍')+' '+esc(nm)+'</b><button class="btn s" style="padding:4px 10px" onclick="document.getElementById(\'rash\').style.display=\'none\'">✕</button></div>'+
+  '<div class="mut">'+esc([x.kind,x.src].filter(Boolean).join(' · '))+'</div>'+
+  (rv.length?'<div style="margin-top:6px;font-size:16px"><span style="color:#ffd23f">'+starsTxt(avg)+'</span> <b>'+avg.toFixed(1)+'</b> <span class="mut">('+rv.length+' avis)</span></div>':'<div class="mut" style="margin-top:6px">Aucun avis pour le moment.</div>')+
+  (x.addr?'<div style="margin-top:6px">📍 '+esc(x.addr)+'</div>':'')+(x.tel?'<div style="margin-top:4px">📞 <a href="tel:'+esc(x.tel)+'" style="color:#9cf">'+esc(x.tel)+'</a></div>':'')+(x.h?'<div style="margin-top:4px">🕒 '+esc(x.h)+'</div>':'')+
+  '<div class="mut" style="margin-top:4px">'+x.lat.toFixed(5)+', '+x.lng.toFixed(5)+'</div>'+
+  '<div class="row" style="margin-top:10px"><button class="btn" onclick="plcRoute()">🧭 Itinéraire</button><button class="btn s" onclick="plcPhotos()">📷 Photos</button><button class="btn s" onclick="plcSave()">⭐ Mes lieux</button>'+(!x.id&&ME?'<button class="btn s" onclick="plcShare()">🌍 Partager le lieu</button>':'')+'</div>'+
+  '<div style="margin:14px 0 6px"><b>Avis des membres</b></div>'+
+  (rv.length?rv.slice(0,15).map(a=>'<div style="padding:6px 0;border-top:1px solid var(--line)"><span style="color:#ffd23f">'+starsTxt(a.r||0)+'</span> <b>'+esc(a.name||'Membre')+'</b> <span class="mut">'+(a.t?ago(a.t):'')+'</span>'+(a.txt?'<div style="line-height:1.35">'+esc(a.txt)+'</div>':'')+((ME&&(a.u===ME.uid||IS_ADMIN))?' <a href="#" class="mut" onclick="rvDel(\''+a.u+'\');return false">🗑 supprimer</a>':'')+'</div>').join(''):'')+
+  (ME?'<div class="card" style="margin-top:8px"><b>'+(mine?'Modifier mon avis':'Donner mon avis')+'</b><div id="plst" style="font-size:28px;color:#ffd23f;letter-spacing:4px;margin:6px 0">'+[1,2,3,4,5].map(n=>'<span onclick="plcStar('+n+')" style="cursor:pointer">'+(n<=(PLSEL||(mine?mine.r:0))?'★':'☆')+'</span>').join('')+'</div><textarea id="plrt" rows="2" maxlength="200" placeholder="Votre avis (accueil, prix, propreté…)" style="width:100%">'+esc(mine?mine.txt||'':'')+'</textarea><div class="row" style="margin-top:6px"><button class="btn" onclick="rvSave()">Publier</button></div><div class="mut" style="margin-top:4px">Votre nom et votre avis seront visibles par tous les membres.</div></div>':'<div class="mut">Connectez-vous pour donner un avis.</div>')+'</div>')}
+window.plcOpen=async ll=>{raSheet('<div class="mut">Recherche des informations du lieu…</div>');
+ const x=await placeResolve(ll);PLC=x;PLSEL=0;x.rv=await rvLoad(RVK(x));const m=ME&&x.rv.find(a=>a.u===ME.uid);if(m)PLSEL=m.r;plcDraw()};
+window.plcStar=n=>{PLSEL=n;const t=(document.getElementById('plrt')||{}).value;plcDraw();const e=document.getElementById('plrt');if(e&&t!=null)e.value=t};
+window.rvSave=async()=>{if(!ME||!PLC)return;if(!PLSEL){toast('Choisissez une note de 1 à 5 étoiles.');return}
+ const txt=((document.getElementById('plrt')||{}).value||'').trim().slice(0,200),k=RVK(PLC);
+ try{await fbDb.ref('reviews/'+k+'/'+ME.uid).set({r:PLSEL,txt,name:myName(),t:Date.now()});toast('✅ Avis publié, visible par tous.');PLC.rv=await rvLoad(k);plcDraw()}catch(e){toast('Publication impossible : '+esc(e.message||e))}};
+window.rvDel=async u=>{if(!PLC||!confirm('Supprimer cet avis ?'))return;try{await fbDb.ref('reviews/'+RVK(PLC)+'/'+u).remove();PLC.rv=await rvLoad(RVK(PLC));PLSEL=0;plcDraw()}catch(e){toast(esc(e.message||e))}};
+window.plcPhotos=()=>{const x=PLC;if(x){document.getElementById('rash').style.display='none';galOpen({key:RVK(x),name:x.name||'Lieu',lat:x.lat,lng:x.lng})}};
+window.plcSave=()=>{const x=PLC;if(!x)return;if(D.places.some(p=>dist(p,x)<30)){toast('Déjà dans vos lieux.');return}
+ D.places.push({id:uid(),lat:x.lat,lng:x.lng,name:x.name||'Lieu',safety:'na',icon:x.ic||'📍'});save();draw();toast('⭐ Ajouté à vos lieux.')};
+window.plcShare=async()=>{const x=PLC;if(!x||!ME)return;const n=(x.name||prompt('Nom de ce lieu ?')||'').trim().slice(0,60);if(!n)return;
+ try{const r=fbDb.ref('commerces').push();await r.set({name:n,cat:'autre',lat:+x.lat.toFixed(6),lng:+x.lng.toFixed(6),tel:(x.tel||'').slice(0,20),by:ME.uid,t:TS()});x.id=r.key;x.name=n;x.rv=[];toast('✅ Lieu partagé avec tous les membres.');plcDraw()}catch(e){toast('Partage impossible : '+esc(e.message||e))}};
+window.plcRoute=async()=>{const x=PLC;if(!x)return;document.getElementById('rash').style.display='none';
+ RT.b={lat:x.lat,lng:x.lng,label:x.name||'Lieu'};RT.res=null;
+ if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ FOLD.rt=true;currentTab='live';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='live'));rtDraw();render();try{rtCalc()}catch(e){}};
+/* un marqueur de résultat de recherche ouvre aussi la fiche */
+{const _po=window.poiOpen;window.poiOpen=i=>{_po(i);const x=POIR[i];if(x)plcOpen({lat:x.lat,lng:x.lng})}}
+/* toucher court sur la carte */
+(function(){if(!map)return;let pd=0;const el=map.getContainer();el.addEventListener('pointerdown',()=>{pd=Date.now()});
+ map.on('click',e=>{if(Date.now()-pd>500)return;if(!navigator.onLine&&!ME){return}plcOpen(e.latlng)})})();
+/* trafic Google (si une clé est configurée dans firebase-config.js : GMAPS_KEY) */
+let gmL=null,gmLoading=null;
+const gmKey=()=>(window.GMAPS_KEY||(FBC&&FBC.gmapsKey)||'');
+function gmLoad(){if(window.google&&google.maps&&L.gridLayer&&L.gridLayer.googleMutant)return Promise.resolve();
+ return gmLoading||(gmLoading=new Promise((res,rej)=>{const s=(u,f)=>{const e=document.createElement('script');e.src=u;e.onload=f;e.onerror=()=>{gmLoading=null;rej(new Error('Google Maps injoignable'))};document.head.appendChild(e)};
+  s('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(gmKey()),()=>s('https://unpkg.com/leaflet.gridlayer.googlemutant@0.15.0/dist/Leaflet.GoogleMutant.js',res))}))}
+async function gmSet(on){
+ if(!on){if(gmL){map.removeLayer(gmL);gmL=null}if(satL&&D.sat)setSat(true);return}
+ try{await gmLoad();if(gmL)map.removeLayer(gmL);
+  gmL=L.gridLayer.googleMutant({type:D.sat?'hybrid':'roadmap',maxZoom:20});gmL.addGoogleLayer('TrafficLayer');gmL.addTo(map);gmL.setZIndex&&gmL.setZIndex(3)}
+ catch(e){toast('Trafic Google indisponible : '+esc(e.message||e));gmL=null}}
+{const _t=window.toggleTraffic;window.toggleTraffic=()=>{_t();if(gmKey()&&map){gmSet(trOn);const lg=document.getElementById('trleg');if(lg&&trOn)lg.textContent='🚦 Trafic en direct Google : vert fluide · orange ralenti · rouge dense'}}}
+{const _s=window.toggleSat;window.toggleSat=()=>{_s();if(gmL)gmSet(true)}}
 
 fbInit();
 
