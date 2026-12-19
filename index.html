@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.7.0';
+window.__BV='6.7.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -1714,8 +1714,22 @@ async function trFetch(){
     if(now-r.t>900000)return;(out[b+'/'+c]=out[b+'/'+c]||[]).push(r.v)}))}catch(e){}}));
  if(Object.keys(stale).length)fbDb.ref().update(Object.fromEntries(Object.entries(stale).slice(0,60))).catch(()=>{});
  if(!trL)trL=L.layerGroup().addTo(map);trL.clearLayers();
- Object.entries(out).forEach(([k,a])=>{const [b,c]=k.split('/').map(Number),v=a.reduce((s,x)=>s+x,0)/a.length;
-  const col=v<12?'#e53935':v<25?'#ff9800':'#2ecc71';
+ const colOf=v=>v<12?'#e53935':v<25?'#ff9800':'#2ecc71';
+ let drawn=false;
+ if(map.getZoom()>=14&&Object.keys(out).length){
+  try{const ks=Object.keys(out).map(k=>k.split('/').map(Number)),bs=ks.map(x=>x[0]),cs=ks.map(x=>x[1]);
+   const bb=[(Math.min(...bs)-1)*TC,(Math.min(...cs)-1)*TC,(Math.max(...bs)+1)*TC,(Math.max(...cs)+1)*TC].map(x=>+x.toFixed(5)).join(',');
+   const q='[out:json][timeout:12];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link)$"]('+bb+');out geom 400;';
+   window._trRoads=window._trRoads||{};let j=window._trRoads[bb];if(!j){j=await overpass(q);window._trRoads[bb]=j}
+   const avg=k=>{const a=out[k];return a?a.reduce((s,x)=>s+x,0)/a.length:null};
+   (j.elements||[]).forEach(w=>{const g=w.geometry||[];let cur=null;
+    const flush=()=>{if(cur&&cur.pts.length>1)L.polyline(cur.pts,{color:cur.col,weight:7,opacity:.92,lineCap:'round',interactive:true}).bindTooltip('~'+Math.round(cur.v)+' km/h').addTo(trL);cur=null};
+    for(let i=0;i<g.length-1;i++){const a=g[i],b2=g[i+1],ml=(a.lat+b2.lat)/2,mn=(a.lon+b2.lon)/2,v=avg(tband(ml)+'/'+tcell(mn));
+     if(v==null){flush();continue}const col=colOf(v);
+     if(!cur||cur.col!==col){flush();cur={col,v,pts:[[a.lat,a.lon]]}}cur.pts.push([b2.lat,b2.lon])}
+    flush()});drawn=true}catch(e){drawn=false}}
+ if(!drawn)Object.entries(out).forEach(([k,a])=>{const [b,c]=k.split('/').map(Number),v=a.reduce((s,x)=>s+x,0)/a.length;
+  const col=colOf(v);
   L.rectangle([[(b-.5)*TC,(c-.5)*TC],[(b+.5)*TC,(c+.5)*TC]],{color:col,weight:0,fillColor:col,fillOpacity:.5,interactive:true}).bindTooltip('~'+Math.round(v)+' km/h · '+a.length+' mesure(s)').addTo(trL)});
  const lg=document.getElementById('trleg');if(lg)lg.textContent=Object.keys(out).length?'🔴 bloqué · 🟠 lent · 🟢 fluide':'Pas encore de données ici (alimenté par les membres en déplacement)'}
 window.toggleTraffic=()=>{trOn=!trOn;D.traf=trOn;try{save()}catch(e){}
