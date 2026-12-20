@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.7.2';
+window.__BV='6.8.0';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -341,6 +341,11 @@ function draw(p){
   L.circleMarker([s.lat,s.lng],{radius:8,color:'#fff',weight:2,fillColor:col,fillOpacity:1}).bindPopup('<b>'+esc((pl.icon||'📍')+' '+(s.name||'Arrêt'))+'</b><br>'+(pl.note?esc(pl.note)+'<br>':'')+fmtDT(s.start)+'<br>Durée : '+fmtDur(s.end-s.start)).addTo(layer)});
  D.places.filter(pl=>(pl.safety==='bad'||pl.safety==='warn')&&visits(pl).length).forEach(pl=>L.circle([pl.lat,pl.lng],{radius:NEAR_R,color:pl.safety==='bad'?'#ff5c5c':'#f5b041',weight:2,fillOpacity:.12}).addTo(layer));
  Object.values(viewing?VZONES:MYZONES).forEach(z=>L.circle([z.lat,z.lng],{radius:z.r||150,color:'#2d8cff',weight:2,dashArray:'5 5',fillOpacity:.08}).bindTooltip(esc(z.name||'Zone')).addTo(layer));
+ if(D.oldStops!==false){const shown=new Set(D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).map(s=>s.placeId));
+  D.places.forEach(pl=>{if(shown.has(pl.id)||pl.lat==null)return;const v=visits(pl),lastV=v.reduce((m,x)=>Math.max(m,x.end||x.start||0),0),col={ok:'#2ecc71',warn:'#f5b041',bad:'#ff5c5c'}[pl.safety]||'#8fa6d6';
+   L.marker([pl.lat,pl.lng],{icon:L.divIcon({className:'',html:'<div class="pm" style="opacity:.85;border:2px solid '+col+'">'+esc(pl.icon||'📌')+'</div>',iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:-200})
+    .bindTooltip(esc(pl.name||'Lieu'),{direction:'top'})
+    .bindPopup('<b>'+esc((pl.icon||'📌')+' '+(pl.name||'Lieu'))+'</b><br>'+(pl.note?esc(pl.note)+'<br>':'')+(v.length?v.length+' visite(s) · dernière : '+fmtDT(lastV)+'<br>':'Lieu enregistré<br>')+'<button class="btn s" style="margin-top:6px" onclick="renamePlace(\''+pl.id+'\')">✏️ Renommer</button> <button class="btn s" style="margin-top:6px" onclick="poiRouteTo('+pl.lat+','+pl.lng+')">🧭</button>').addTo(layer)})}
  if(p){if(!me)me=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',fillColor:'#2d8cff',fillOpacity:1,weight:3}).addTo(map);me.setLatLng([p.lat,p.lng]);
   if(!draw.f){map.setView([p.lat,p.lng],16);draw.f=1}else if(tracking)map.panTo([p.lat,p.lng],{animate:true})}
 }
@@ -1815,6 +1820,10 @@ async function gmSet(on){
 {const _t=window.toggleTraffic;window.toggleTraffic=()=>{_t();if(gmKey()&&map){gmSet(trOn);const lg=document.getElementById('trleg');if(lg&&trOn)lg.textContent='🚦 Trafic en direct Google : vert fluide · orange ralenti · rouge dense'}}}
 {const _s=window.toggleSat;window.toggleSat=()=>{_s();if(gmL)gmSet(true)}}
 
+window.poiRouteTo=async(la,ln)=>{RT.b={lat:la,lng:ln,label:'Lieu'};RT.res=null;if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
+ FOLD.rt=true;currentTab='live';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='live'));rtDraw();render();try{rtCalc()}catch(e){}};
+window.toggleOld=()=>{D.oldStops=D.oldStops===false;save();draw();const b=document.getElementById('oldbtn');if(b)b.style.outline=D.oldStops!==false?'3px solid #ffd23f':'none';toast(D.oldStops!==false?'📌 Anciens lieux affichés sur la carte.':'📌 Anciens lieux masqués.')};
+(function(){const b=document.createElement('button');b.id='oldbtn';b.className='btn';b.textContent='📌';b.setAttribute('aria-label','Anciens lieux et arrêts');b.style.cssText='position:absolute;left:8px;bottom:318px;z-index:1000;width:48px;height:48px;padding:0;font-size:22px;border-radius:50%;background:rgba(11,42,102,.96);border:1px solid var(--line);outline:'+(D.oldStops!==false?'3px solid #ffd23f':'none');b.onclick=toggleOld;document.getElementById('app').appendChild(b)})();
 fbInit();
 
 draw();render();setTimeout(()=>lsSet('tm_ota_boot','0'),4000);
