@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.8.0';
+window.__BV='6.8.1';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -342,10 +342,9 @@ function draw(p){
  D.places.filter(pl=>(pl.safety==='bad'||pl.safety==='warn')&&visits(pl).length).forEach(pl=>L.circle([pl.lat,pl.lng],{radius:NEAR_R,color:pl.safety==='bad'?'#ff5c5c':'#f5b041',weight:2,fillOpacity:.12}).addTo(layer));
  Object.values(viewing?VZONES:MYZONES).forEach(z=>L.circle([z.lat,z.lng],{radius:z.r||150,color:'#2d8cff',weight:2,dashArray:'5 5',fillOpacity:.08}).bindTooltip(esc(z.name||'Zone')).addTo(layer));
  if(D.oldStops!==false){const shown=new Set(D.stops.filter(s=>s.start>=period.a&&s.start<=period.b).map(s=>s.placeId));
-  D.places.forEach(pl=>{if(shown.has(pl.id)||pl.lat==null)return;const v=visits(pl),lastV=v.reduce((m,x)=>Math.max(m,x.end||x.start||0),0),col={ok:'#2ecc71',warn:'#f5b041',bad:'#ff5c5c'}[pl.safety]||'#8fa6d6';
-   L.marker([pl.lat,pl.lng],{icon:L.divIcon({className:'',html:'<div class="pm" style="opacity:.85;border:2px solid '+col+'">'+esc(pl.icon||'📌')+'</div>',iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:-200})
-    .bindTooltip(esc(pl.name||'Lieu'),{direction:'top'})
-    .bindPopup('<b>'+esc((pl.icon||'📌')+' '+(pl.name||'Lieu'))+'</b><br>'+(pl.note?esc(pl.note)+'<br>':'')+(v.length?v.length+' visite(s) · dernière : '+fmtDT(lastV)+'<br>':'Lieu enregistré<br>')+'<button class="btn s" style="margin-top:6px" onclick="renamePlace(\''+pl.id+'\')">✏️ Renommer</button> <button class="btn s" style="margin-top:6px" onclick="poiRouteTo('+pl.lat+','+pl.lng+')">🧭</button>').addTo(layer)})}
+  D.places.forEach(pl=>{if(shown.has(pl.id)||pl.lat==null)return;
+   const m=L.circleMarker([pl.lat,pl.lng],{radius:7,color:'#fff',weight:2,fillColor:'#8d96a3',fillOpacity:.95}).bindTooltip(esc((pl.icon||'')+' '+(pl.name||'Lieu')),{direction:'top'}).addTo(layer);
+   m.bindPopup(()=>oldPopup(pl),{minWidth:210,maxWidth:260});m.on('popupopen',e=>oldPics(pl,e.popup))})}
  if(p){if(!me)me=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',fillColor:'#2d8cff',fillOpacity:1,weight:3}).addTo(map);me.setLatLng([p.lat,p.lng]);
   if(!draw.f){map.setView([p.lat,p.lng],16);draw.f=1}else if(tracking)map.panTo([p.lat,p.lng],{animate:true})}
 }
@@ -1820,6 +1819,17 @@ async function gmSet(on){
 {const _t=window.toggleTraffic;window.toggleTraffic=()=>{_t();if(gmKey()&&map){gmSet(trOn);const lg=document.getElementById('trleg');if(lg&&trOn)lg.textContent='🚦 Trafic en direct Google : vert fluide · orange ralenti · rouge dense'}}}
 {const _s=window.toggleSat;window.toggleSat=()=>{_s();if(gmL)gmSet(true)}}
 
+function oldPopup(pl){const v=visits(pl).sort((a,b)=>b.start-a.start),tot=v.reduce((a,x)=>a+((x.end||x.start)-x.start),0),sf={ok:'🟢 Lieu sûr',warn:'🟠 À surveiller',bad:'🔴 Dangereux'}[pl.safety]||'';
+ return '<b>'+esc((pl.icon||'📌')+' '+(pl.name||'Lieu'))+'</b>'+(sf?'<br>'+sf:'')+(pl.note?'<br>'+esc(pl.note):'')+
+  '<br>'+(v.length?v.length+' visite(s) · '+fmtDur(tot)+' au total<br>Dernière : '+fmtDT(v[0].start)+(v.length>1?'<br>Première : '+fmtDT(v[v.length-1].start):''):'Lieu enregistré, aucune visite')+
+  '<div id="opics" class="mut" style="margin-top:6px">Chargement des images…</div>'+
+  '<div style="margin-top:6px"><button class="btn s" onclick="galOpen({key:PK('+pl.lat+','+pl.lng+'),name:'+esc(JSON.stringify(pl.name||'Lieu')).replace(/&quot;/g,'&#34;')+',lat:'+pl.lat+',lng:'+pl.lng+'})">📷 Photos</button> <button class="btn s" onclick="renamePlace(\''+pl.id+'\')">✏️</button> <button class="btn s" onclick="poiRouteTo('+pl.lat+','+pl.lng+')">🧭</button></div>'}
+async function oldPics(pl,pop){const key=PK(pl.lat,pl.lng);let a=[];
+ try{a=(await IDB.all()).filter(x=>x.key===key).map(x=>x.data)}catch(e){}
+ try{if(fbDb&&ME){const r=await fbDb.ref('photos/'+key).limitToLast(4).get();Object.values(r.val()||{}).forEach(v=>{if(v.data)a.push(v.data)})}}catch(e){}
+ const el=pop.getElement&&pop.getElement()&&pop.getElement().querySelector('#opics');if(!el)return;
+ el.className='';el.innerHTML=a.length?'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">'+a.slice(0,6).map(d=>'<img src="'+esc(d)+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px">').join('')+'</div>':'<span class="mut">Aucune image. Touchez 📷 pour en ajouter.</span>';
+ try{pop._updateLayout();pop._updatePosition()}catch(e){}}
 window.poiRouteTo=async(la,ln)=>{RT.b={lat:la,lng:ln,label:'Lieu'};RT.res=null;if(!RT.a){const g=await getPos();if(g)RT.a={lat:g.lat,lng:g.lng,label:'Ma position'}}
  FOLD.rt=true;currentTab='live';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==='live'));rtDraw();render();try{rtCalc()}catch(e){}};
 window.toggleOld=()=>{D.oldStops=D.oldStops===false;save();draw();const b=document.getElementById('oldbtn');if(b)b.style.outline=D.oldStops!==false?'3px solid #ffd23f':'none';toast(D.oldStops!==false?'📌 Anciens lieux affichés sur la carte.':'📌 Anciens lieux masqués.')};
