@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* Démarrage : charge la mise à jour (OTA) enregistrée sur le téléphone si elle est plus récente que l'APK. */
-window.__BV='6.7.1';
+window.__BV='6.7.2';
 (function(){
  var L=localStorage,K=['tm_ota_url','tm_ota_ver','tm_ota_boot'];
  function clr(){try{K.forEach(function(k){L.removeItem(k)})}catch(e){}}
@@ -1581,7 +1581,7 @@ window.poiPhotos=i=>{const x=POIR[i];if(!x)return;galOpen({key:x.id?'c_'+x.id:PK
 
 /* ===== v6.4 : alertes routières (radars, police, gendarmerie, barrages) ===== */
 const RA={radar:{ic:'📸',n:'Radar',perm:1},police:{ic:'👮',n:'Police',h:4},gendarmerie:{ic:'💂',n:'Gendarmerie',h:4},barrage:{ic:'🚧',n:'Barrage / contrôle',h:4},danger:{ic:'⚠️',n:'Zone dangereuse',h:24},accident:{ic:'🚗',n:'Accident',h:3}};
-let ALERTS=[],raLayer=null,raAt=0,raPrev=null,raDone={},raOsm={t:0,la:0,ln:0,L:[]};
+let RAST={t:0,n:0,err:''},ALERTS=[],raLayer=null,raAt=0,raPrev=null,raDone={},raOsm={t:0,la:0,ln:0,L:[]};
 const raOn=()=>D.roadAl!==false;
 const bearing=(a,b)=>{const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return (Math.atan2(y,x)/r+360)%360};
 function raActive(a){const T=RA[a.type];if(!T)return false;
@@ -1592,7 +1592,9 @@ function raActive(a){const T=RA[a.type];if(!T)return false;
 async function raFetch(o){
  let com=[];
  if(ME&&fbDb){try{const d=.05,s=await fbDb.ref('alerts').orderByChild('lat').startAt(o.lat-d).endAt(o.lat+d).limitToFirst(200).get();
-  com=Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<.06)}catch(e){}}
+  com=Object.entries(s.val()||{}).map(([id,v])=>({id,...v})).filter(v=>Math.abs(v.lng-o.lng)<.06);RAST.err='';RAST.n=com.length}
+  catch(e){RAST.err=String(e.code||e.message||e);if(!RAST.warned&&/permission/i.test(RAST.err)){RAST.warned=1;toast('⚠️ Signalements non reçus : règles Firebase (alerts) à publier par l\'administrateur.')}}
+  RAST.t=Date.now()}
  if(navigator.onLine&&(Date.now()-raOsm.t>1800000||dist({lat:raOsm.la,lng:raOsm.ln},o)>3000)){
   raOsm.t=Date.now();raOsm.la=o.lat;raOsm.ln=o.lng;
   try{const ar='(around:6000,'+o.lat+','+o.lng+')',j=await overpass('[out:json][timeout:12];(node["highway"="speed_camera"]'+ar+';node["enforcement"="maxspeed"]'+ar+';node["military"="checkpoint"]'+ar+';node["barrier"="checkpoint"]'+ar+';);out 80;');
@@ -1666,9 +1668,12 @@ window.raDel=async id=>{if(!confirm('Supprimer ce signalement ?'))return;try{awa
    raSheet('<b>📍 Marquer ce point</b><div class="mut" style="margin:4px 0 8px">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+' · visible par tous les membres</div><div class="grid">'+Object.keys(RA).map(k=>'<button class="btn" onclick="raReport(\''+k+'\',{lat:'+ll.lat+',lng:'+ll.lng+'})">'+RA[k].ic+' '+RA[k].n+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn s" onclick="document.getElementById(\'rash\').style.display=\'none\'">Annuler</button></div>')}catch(x){}},650)});
  el.addEventListener('pointermove',e=>{if(tm&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10))cancel()});
  ['pointerup','pointercancel','pointerleave'].forEach(n=>el.addEventListener(n,cancel))})();
+window.raNow=async()=>{if(!map)return;const c=map.getCenter();await raFetch({lat:c.lat,lng:c.lng});toast('Signalements : '+RAST.n+' reçu(s)'+(RAST.err?' · erreur '+RAST.err:''));render()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&map&&raOn()&&ME)setTimeout(()=>raNow().catch(()=>{}),800)});
+setInterval(()=>{if(ME&&!RAST.t&&map)raNow().catch(()=>{})},5000);
 window.setRoadAl=v=>{D.roadAl=!!v;save();raDraw();raBtn();render()};
 function raBtn(){const b=document.getElementById('rabtn');if(b)b.style.display=(raOn()&&ME)?'block':'none'}
-function raCard(){return '<div class="card"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(raAutoOn()?'checked':'')+' onchange="D.raAuto=this.checked;save();render()" style="margin-top:3px"><span><b>Suggestion automatique</b><br><span class="mut">Si vous vous arrêtez brusquement sur la route (15 s à 4 min), l\'application vous propose de signaler un contrôle ou un barrage. Rien n\'est envoyé sans votre appui.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(D.trafShare!==false?'checked':'')+' onchange="setTrafShare(this.checked)" style="margin-top:3px"><span><b>🚦 Contribuer au trafic (anonyme)</b><br><span class="mut">Quand vous roulez, la vitesse moyenne et la zone (environ 275 m) sont envoyées <b>sans votre nom</b>, pour afficher le trafic aux autres membres. Les données sont effacées après 30 minutes.</span></span></label><div class="mut" style="margin-top:8px">💡 Astuce : appuyez longuement sur la carte pour marquer un point à distance.</div></div>'}
+function raCard(){return '<div class="card"><div class="mut" style="margin-bottom:6px">Synchro des signalements : '+(RAST.t?ago(RAST.t)+' · '+RAST.n+' reçu(s) autour de la carte'+(RAST.err?' · ⚠️ '+esc(RAST.err):''):'pas encore')+' <a href="#" onclick="raNow();return false" style="color:#9cf">🔄 Actualiser</a></div>'+'<div>'.slice(0,0)+'<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" '+(raOn()?'checked':'')+' onchange="setRoadAl(this.checked)" style="margin-top:3px"><span><b>🚨 Alertes routières</b><br><span class="mut">Avertit à l\'approche d\'un radar, d\'un contrôle de police/gendarmerie ou d\'un barrage (pendant le suivi, en déplacement). Signalements faits par les membres, valables 4 h ; radars fixes issus d\'OpenStreetMap (liste incomplète). Aide à la prudence, ne remplace pas le respect du code de la route. Vérifiez que cette fonction est autorisée dans votre pays.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(raAutoOn()?'checked':'')+' onchange="D.raAuto=this.checked;save();render()" style="margin-top:3px"><span><b>Suggestion automatique</b><br><span class="mut">Si vous vous arrêtez brusquement sur la route (15 s à 4 min), l\'application vous propose de signaler un contrôle ou un barrage. Rien n\'est envoyé sans votre appui.</span></span></label><label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" '+(D.trafShare!==false?'checked':'')+' onchange="setTrafShare(this.checked)" style="margin-top:3px"><span><b>🚦 Contribuer au trafic (anonyme)</b><br><span class="mut">Quand vous roulez, la vitesse moyenne et la zone (environ 275 m) sont envoyées <b>sans votre nom</b>, pour afficher le trafic aux autres membres. Les données sont effacées après 30 minutes.</span></span></label><div class="mut" style="margin-top:8px">💡 Astuce : appuyez longuement sur la carte pour marquer un point à distance.</div></div>'}
 (function(){
  const ref=()=>{if(document.hidden||!raOn()||!map)return;const c=map.getCenter();raFetch({lat:c.lat,lng:c.lng})};
  try{map.on('moveend',()=>{clearTimeout(window._raT);window._raT=setTimeout(()=>{if(map.getZoom()>=12)ref()},1500)})}catch(e){}
